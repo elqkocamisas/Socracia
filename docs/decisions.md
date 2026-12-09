@@ -1940,3 +1940,34 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   deja de citar fuentes irrelevantes; el umbral `DEFAULT_RELEVANCE.minScore`
   sigue siendo 0.2 y las pruebas lo fijan. `HashingEmbeddingProvider` mantiene
   los vectores por compatibilidad con la interfaz, pero ya no deciden el orden.
+
+## D-085 — Modelo semántico on-device descargado bajo demanda, no empaquetado en el APK
+
+- **Fecha:** 2026-12-09
+- **Contexto:** con la recuperación léxica (D-084) el motor encuentra plurales y
+  palabras compuestas, pero sigue sin reconocer paráfrasis: «apelar ante el
+  superior» no encuentra «recurso de alzada». Se necesita un modelo de
+  embeddings real. Los modelos multilingües útiles pesan ~118 MB cuantizados, y
+  el APK ya ocupa 76,6 MB: empaquetarlo lo llevaría a ~200 MB y lo dejaría fuera
+  del límite de 100 MB por APK de Google Play.
+- **Decisión:** el modelo
+  (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, int8, 384 dimensiones) se
+  descarga una sola vez desde HuggingFace al almacenamiento de la app y la
+  inferencia se ejecuta en el dispositivo con `onnxruntime-react-native`. Es
+  opcional: sin modelo, la app funciona con recuperación léxica; con modelo,
+  semántica. La descarga la inicia el usuario y se puede borrar.
+- **Verificación:** el pipeline (tokenizador SentencePiece + inferencia ONNX +
+  media ponderada + normalización) se ejecuta con `scripts/verify-embedding-model.mjs`
+  contra el artefacto real descargado de HuggingFace, con `onnxruntime-node`.
+  Resultados medidos: sinónimos administrativos 0,497 frente a 0,098 de ruido;
+  paráfrasis de definición 0,763 frente a 0,262. Las pruebas unitarias cubren el
+  resto con sesiones dobles, porque el módulo nativo no carga en Node.
+- **Motivos:** mantener el APK por debajo del límite de la tienda; no imponer
+  129 MB de descarga a quien solo quiere leer temarios; conservar la privacidad
+  (el corpus nunca sale del dispositivo, solo se descarga el modelo).
+- **Consecuencias:** la app hace una petición de red a HuggingFace cuando el
+  usuario pulsa descargar; no envía datos del usuario. El gestor compara tamaños
+  exactos antes de dar el modelo por válido, de modo que una descarga truncada
+  se repite en lugar de romper el arranque. El vocabulario se compacta la
+  primera vez (`tokenizer.json` de 17 MB → `vocab.tsv`) para no pagar el pico de
+  memoria de parsear 250 000 piezas en cada arranque.
