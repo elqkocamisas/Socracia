@@ -158,6 +158,16 @@ realiza seguimiento entre aplicaciones o sitios web. Esto se declara así en el
 manifiesto de privacidad de iOS (`NSPrivacyTracking: false`) y en la ficha de
 Google Play.
 
+### 2.6 Descarga del modelo semántico
+
+La app incluye un modo de búsqueda semántica opcional que necesita un modelo de
+lenguaje descargado aparte. Si el usuario pulsa «Descargar modelo», la app
+solicita los archivos a HuggingFace: la petición contiene únicamente la dirección
+del archivo y datos técnicos estándar de cualquier descarga HTTP. **No se envía
+ningún documento, pregunta ni dato del usuario.** Una vez descargado, el modelo
+se ejecuta íntegramente en el dispositivo y puede borrarse desde la misma
+pantalla.
+
 ## 3. Dónde se tratan los datos
 
 - **En el dispositivo:** los documentos, su texto, los fragmentos, los embeddings

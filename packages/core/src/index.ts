@@ -14,6 +14,8 @@ export * from './rag/delegatingProvider';
 export * from './rag/fallbackProvider';
 export * from './rag/edgeLlm';
 export * from './rag/lexical';
+export * from './rag/onnx/provider';
+export * from './rag/onnx/unigram';
 export * from './rag/vectorStore';
 export * from './rag/engine';
 export * from './ingest/conceptExtractor';

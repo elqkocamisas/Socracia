@@ -204,6 +204,17 @@ concordancia (≥ 80 %, mediana 96.7 %), **100 %** de paráfrasis correctas (≥
 - **Tamaño:** S.
 - **Responsable:** agente.
 
+## Sprint 5b — Modelo semántico on-device (D-085) · **✅ código y APK hechos; falta probarlo en teléfono**
+
+- **Objetivo:** que la recuperación entienda paráfrasis, no solo palabras.
+- **Estado (2026-12-09):**
+  - Tokenizador, proveedor ONNX y descarga del modelo en `feat/modelo-semantico-ondevice` (PR #26).
+  - Verificado con el modelo real en Node: sinónimos 0,497 frente a 0,098 de ruido; paráfrasis 0,763 frente a 0,262.
+  - APK `socracia-1.0.0-release-660ff7f.apk`: **61,5 MB**, arm64-v8a, `libonnxruntime.so` presente, permiso INTERNET presente, sha256 `3585358f266208a8be6b8df0cf38ab61b928178d3f39deb041cef052cf56ccb7`.
+  - Parche `patches/onnxruntime-react-native+1.24.3.patch`: el módulo usaba `VersionNumber`, eliminado en Gradle 9.
+- **Pendiente (humano):** instalar en un teléfono, descargar el modelo y comprobar que (a) la descarga llega al 100 %, (b) la app responde tras reiniciar sin volver a descargar y (c) una pregunta parafraseada cita el fragmento correcto.
+- **Pendiente (agente):** generar el AAB (`./gradlew bundleRelease`) cuando se autorice tocar el flujo de publicación; el AAB reparte por ABI y es el artefacto que exige Play.
+
 ## Sprint 6 — Smoke test en dispositivo (G8) · **⏳ pendiente**
 
 - **Objetivo:** validar la app completa en un teléfono Android real.
