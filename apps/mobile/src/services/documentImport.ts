@@ -27,6 +27,7 @@ export interface ImportError {
     | 'cancelado'
     | 'sin-archivo'
     | 'lectura-fallida'
+    | 'demasiado-grande'
     | 'ingesta-fallida'
     | 'borrado-fallido'
     | 'ocr-no-disponible'
@@ -74,12 +75,31 @@ export const UNSUPPORTED_MESSAGE = 'Formato no soportado. Usa PDF, TXT o MD, o u
  * Valida el formato antes de leer para no cargar en memoria documentos que el
  * motor no sabrá interpretar.
  */
+/**
+ * Tamaño máximo admitido por documento.
+ *
+ * Un temario completo rara vez pasa de unos pocos MB. Por encima de este
+ * límite el archivo entero se carga en memoria para extraerlo y el proceso se
+ * arriesga a morir por falta de memoria en un móvil de gama media.
+ */
+export const MAX_IMPORT_BYTES = 40 * 1024 * 1024;
+
+function megabytes(bytes: number): string {
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+}
+
 export async function readPickedFile(
   file: PickedFile,
   reader: FileBytesReader,
 ): Promise<Result<Uint8Array, ImportError>> {
   if (!isSupported(file)) {
     return err<ImportError>({ code: 'sin-archivo', message: UNSUPPORTED_MESSAGE });
+  }
+  if (file.sizeBytes > MAX_IMPORT_BYTES) {
+    return err<ImportError>({
+      code: 'demasiado-grande',
+      message: `«${file.name}» ocupa ${megabytes(file.sizeBytes)} y el límite es ${megabytes(MAX_IMPORT_BYTES)}. Divídelo en partes más pequeñas.`,
+    });
   }
   const bytes = await reader.read(file.uri);
   if (!bytes.ok) {
@@ -90,6 +110,14 @@ export async function readPickedFile(
   }
   if (bytes.value.length === 0) {
     return err<ImportError>({ code: 'sin-archivo', message: 'El archivo está vacío.' });
+  }
+  // El tamaño del selector puede faltar en algunos proveedores de contenido de
+  // Android; se comprueba también lo leído para no indexar algo desmedido.
+  if (bytes.value.length > MAX_IMPORT_BYTES) {
+    return err<ImportError>({
+      code: 'demasiado-grande',
+      message: `«${file.name}» supera el límite de ${megabytes(MAX_IMPORT_BYTES)}. Divídelo en partes más pequeñas.`,
+    });
   }
   return ok(bytes.value);
 }
