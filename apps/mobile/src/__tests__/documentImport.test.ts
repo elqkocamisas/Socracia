@@ -3,6 +3,7 @@ import { inMemoryStorage, ok, err } from '@socracia/core';
 import { createServices, importDocument } from '../services/appServices';
 import {
   isSupported,
+  MAX_IMPORT_BYTES,
   readPickedFile,
   UNSUPPORTED_MESSAGE,
   type DocumentPickerPort,
@@ -60,6 +61,44 @@ describe('documentImport', () => {
       expect(result.error.message).toBe(UNSUPPORTED_MESSAGE);
     }
     expect(readCalled).toBe(false);
+  });
+
+  it('rechaza un documento que supera el límite sin llegar a leerlo', async () => {
+    let readCalled = false;
+    const reader: FileBytesReader = {
+      read: async () => {
+        readCalled = true;
+        return ok(encoder.encode('x'));
+      },
+    };
+    const result = await readPickedFile(
+      {
+        name: 'temario-enorme.pdf',
+        mimeType: 'application/pdf',
+        uri: 'u',
+        sizeBytes: MAX_IMPORT_BYTES + 1,
+      },
+      reader,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('demasiado-grande');
+      expect(result.error.message).toContain('40 MB');
+    }
+    expect(readCalled).toBe(false);
+  });
+
+  it('rechaza el archivo aunque el selector no informe del tamaño', async () => {
+    const bytes = new Uint8Array(MAX_IMPORT_BYTES + 1);
+    const reader: FileBytesReader = { read: async () => ok(bytes) };
+    const result = await readPickedFile(
+      { name: 'sin-tamano.pdf', mimeType: 'application/pdf', uri: 'u', sizeBytes: 0 },
+      reader,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('demasiado-grande');
+    }
   });
 
   it('propaga el fallo de lectura con un mensaje con el nombre del archivo', async () => {
