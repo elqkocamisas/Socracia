@@ -80,6 +80,14 @@ la ruta responde 503, con la app degradando a la heurística. **Si esta ruta no
 está configurada, la repregunta cae a las plantillas del RAG y la explicación no
 aparece**: por eso su activación es un requisito de 1.0.
 
+La cuota gratuita de Gemini se limita **por modelo**, así que esta ruta rota
+igual que `/mayeutic/*`: `RotatingLlmProvider` (D-080) recorre la lista de
+`resolveModels` (`GEMINI_MODEL` y `GEMINI_MODELS`) y solo cambia de modelo ante
+fallos que otro podría evitar (cuota, disponibilidad, red). La resiliencia
+—caché, presupuesto, cortocircuito— envuelve a la rotación, de modo que es del
+servicio y no de cada modelo. Una clave rechazada o un consentimiento ausente no
+hacen rotar: son condiciones globales.
+
 ## Qué sale del dispositivo
 
 Nada, salvo que el usuario lo autorice. Lo que viaja al backend es:

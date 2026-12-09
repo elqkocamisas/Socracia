@@ -508,14 +508,13 @@ eval:real` dan **100.0 % / 96.7 % / 96.6 %** de concordancia (mediana 96.7 %,
    aunque el ajuste esté activado. El arreglo llega con el APK recompilado.
 3. **G8 pendiente y humano.** El smoke en teléfono real no lo puede ejecutar un
    agente. Checklist en `docs/release-1.0-smoke.md`.
-4. **Repregunta y explicación del modelo dependen de un único modelo.** La ruta
-   `/llm/complete` (repregunta/explicación) usa un solo modelo
-   (`createLlmProvider`); al agotarse su cuota diaria gratuita devuelve 429
-   constante, mientras `/mayeutic/*` rota entre tres modelos. En la app esto
-   **degrada a la heurística** (D-043/D-072), que es el comportamiento exigido por
-   F2, pero la mitad «con modelo» de esas dos tareas queda a merced de la cuota.
-   Mejora recomendada (no bloqueante): hacer que `/llm/complete` rote modelos como
-   `/mayeutic/*`.
+4. **Repregunta y explicación: rotación de modelos (D-080, mitigado).** La ruta
+   `/llm/complete` construía **un solo** modelo y, al agotarse su cuota diaria
+   gratuita, devolvía 429 constante. Ahora rota entre la misma lista que
+   `/mayeutic/*` y solo cambia de modelo ante fallos que otro podría evitar. En la
+   app, un fallo sigue **degradando a la heurística** (D-043/D-072), que es el
+   comportamiento exigido por F2. Riesgo residual: la **validación con proveedor
+   real** de `explicar` sigue pendiente por cuota (Sprint 3 del checklist).
 5. **APK local no es el artefacto de EAS.** `dist/socracia-1.0.0-local-d076.apk`
    se compiló en local (firma de depuración); sirve para probar, no para publicar.
    El APK «oficial» sale del build de EAS con el perfil `release-apk`. Y, como se

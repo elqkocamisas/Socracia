@@ -32,15 +32,15 @@ concordancia (≥ 80 %, mediana 96.7 %), **100 %** de paráfrasis correctas (≥
 
 ## Camino crítico hacia 1.0
 
-| #   | Sprint                         | Objetivo                                                             | Puerta       | Tamaño | Depende de           | Responsable         | Estado                |
-| --- | ------------------------------ | -------------------------------------------------------------------- | ------------ | ------ | -------------------- | ------------------- | --------------------- |
-| 0   | Estabilizar G3                 | Reducir la varianza del veredicto para que G3 pase de forma estable  | **G3**       | S      | —                    | Agente              | ✅ hecho (D-079)      |
-| 1   | Restaurar G3                   | Reponer una clave de proveedor válida y repetir el arnés real        | **G3**       | S      | Clave válida         | Humano              | ✅ hecho (2026-11-12) |
-| 2   | Arreglar el instrumento G3     | No confundir caso fallido con proveedor caído (429/502 informativos) | **G3**       | S      | —                    | Agente              | ✅ hecho (2026-11-12) |
-| 3   | Validar la explicación (D-075) | Reproducir/cerrar el truncado de la explicación del modelo           | G2/G3 (real) | S      | Cuota del proveedor  | Agente + humano     | ⏳ pendiente          |
-| 4   | Recompilar el APK de EAS       | Producir el APK de lanzamiento con D-074/D-075/D-076/**D-078**       | **G7**       | S      | `EXPO_TOKEN`         | Agente + **humano** | ⏳ pendiente          |
-| 5   | Inspección del APK             | Confirmar que no hay secretos en el APK                              | **G5**       | S      | APK                  | Agente              | ✅ hecho (APK local)  |
-| 6   | Smoke test en dispositivo      | Ejecutar el checklist manual en un teléfono real                     | **G8**       | M      | #4 (APK EAS) o local | **Humano**          | ⏳ pendiente          |
+| #   | Sprint                         | Objetivo                                                             | Puerta       | Tamaño | Depende de           | Responsable         | Estado                                |
+| --- | ------------------------------ | -------------------------------------------------------------------- | ------------ | ------ | -------------------- | ------------------- | ------------------------------------- |
+| 0   | Estabilizar G3                 | Reducir la varianza del veredicto para que G3 pase de forma estable  | **G3**       | S      | —                    | Agente              | ✅ hecho (D-079)                      |
+| 1   | Restaurar G3                   | Reponer una clave de proveedor válida y repetir el arnés real        | **G3**       | S      | Clave válida         | Humano              | ✅ hecho (2026-11-12)                 |
+| 2   | Arreglar el instrumento G3     | No confundir caso fallido con proveedor caído (429/502 informativos) | **G3**       | S      | —                    | Agente              | ✅ hecho (2026-11-12)                 |
+| 3   | Validar la explicación (D-075) | Reproducir/cerrar el truncado de la explicación del modelo           | G2/G3 (real) | S      | Cuota del proveedor  | Agente + humano     | ⏳ rotación hecha (D-080); falta real |
+| 4   | Recompilar el APK de EAS       | Producir el APK de lanzamiento con D-074/D-075/D-076/**D-078**       | **G7**       | S      | `EXPO_TOKEN`         | Agente + **humano** | ⏳ pendiente                          |
+| 5   | Inspección del APK             | Confirmar que no hay secretos en el APK                              | **G5**       | S      | APK                  | Agente              | ✅ hecho (APK local)                  |
+| 6   | Smoke test en dispositivo      | Ejecutar el checklist manual en un teléfono real                     | **G8**       | M      | #4 (APK EAS) o local | **Humano**          | ⏳ pendiente                          |
 
 > El APK local (`dist/socracia-1.0.0-local-d076.apk`) trae
 > `EXPO_PUBLIC_CLOUD_PROCESSING=1` y apunta a `https://socracia.onrender.com`, pero
@@ -110,27 +110,36 @@ concordancia (≥ 80 %, mediana 96.7 %), **100 %** de paráfrasis correctas (≥
 - **Tamaño:** S.
 - **Responsable:** agente.
 
-## Sprint 3 — Validar la explicación del modelo en real (D-075) · **⏳ pendiente**
+## Sprint 3 — Validar la explicación del modelo en real (D-075) · **⏳ rotación hecha (D-080); falta la validación real**
 
 - **Objetivo:** cerrar la última mitad del motor mayéutico con modelo: la
   **explicación** (`explicar`) por `/llm/complete`, ya desplegada pero no validada
   con un 200 limpio.
-- **Contexto:** el PR #20 se fusionó en `main` y Render `autoDeploy` redesplegó
-  (`/llm/complete` ya no responde 503). La **repregunta** se validó en real (200,
+- **Hecho en esta sesión (agente, sin cuota):**
+  1. **Rotación de modelos en `/llm/complete` (D-080).** La ruta construía **un
+     solo** modelo; al agotarse su cuota devolvía 429 constante y las dos tareas
+     con modelo quedaban inutilizables hasta el día siguiente. Ahora
+     `RotatingLlmProvider` recorre la misma lista que `/mayeutic/*`
+     (`GEMINI_MODEL` + `GEMINI_MODELS`), rotando solo ante fallos que otro modelo
+     podría evitar. La lista se resuelve en un único sitio
+     (`apps/api/src/models.ts`).
+  2. **La clave de caché incluye `maxTokens` (D-081).** Evita servir una
+     respuesta truncada a quien pidió más presupuesto; era una hipótesis abierta
+     del truncado de D-075.
+  3. **Pruebas:** `rotation.test.ts` (6 casos, proveedores guionizados),
+     `llmProvider.test.ts` (+4: rotación en 429, ruta 200 tras rotar, sin rotación
+     en 401, resolución de la lista) y `resilience.test.ts` (+1 de caché).
+- **Contexto que sigue vigente:** la **repregunta** se validó en real (200,
   `parseFollowUp.ok`). La **explicación** devolvió **un** 200 truncado a 18 tokens
   que `parseExplanation` rechaza; **no se pudo reproducir** antes de agotar la
-  cuota. Además, `/llm/complete` usa **un solo modelo** (sin rotación), así que al
-  agotar su cuota diaria gratuita devuelve 429 constante —comportamiento que la
-  app degrada a la heurística, pero que impide validar la ruta con modelo—.
-- **Tareas:**
+  cuota.
+- **Tareas pendientes:**
   1. **(Humano)** Reponer la cuota del proveedor (o esperar al día siguiente).
   2. **(Agente)** Reproducir con **prompt limpio** (distinto en cada intento) y
      `temperature: 0`: registrar `usage` y el texto crudo.
-  3. **(Agente, mejora recomendada)** Hacer que `/llm/complete` rote modelos de
-     respaldo como `/mayeutic/*` (`apps/api/src/mayeutic.ts` ya lo hace), para que
-     la repregunta y la explicación no dependan de un único modelo. Si se confirma
-     el truncado, revisar el gasto en razonamiento interno del modelo y ajustar
-     `maxTokens`/clave de caché.
+  3. **(Agente, si se confirma el truncado)** Revisar el gasto en razonamiento
+     interno del modelo y ajustar `maxTokens`; la caché ya distingue presupuesto
+     (D-081).
 - **Puerta de aceptación:** la explicación real produce JSON válido que
   `parseExplanation` acepta (cita tomada de un pasaje enviado).
 - **Tamaño:** S.
@@ -232,10 +241,11 @@ concordancia (≥ 80 %, mediana 96.7 %), **100 %** de paráfrasis correctas (≥
   de baja prioridad, timeout de 45 min; los créditos **no se acumulan** y se
   reinician cada periodo (verificado 2026-11-16 en <https://expo.dev/pricing>).
   Reservar al menos una; usar la ruta local (`docs/build-apk-local.md`) si se agota.
-- **Repregunta/explicación con un único modelo:** `/llm/complete` no rota modelos;
-  al agotarse la cuota diaria devuelve 429 y la app degrada a la heurística. No
-  bloquea G3 ni el funcionamiento (F2 lo exige así), pero limita la mitad «con
-  modelo» de esas dos tareas. Mejora recomendada en el Sprint 3.
+- **Repregunta/explicación con modelos en rotación (D-080):** `/llm/complete`
+  ya rota entre la misma lista que `/mayeutic/*`, así que agotar un modelo no deja
+  la ruta en 429 hasta el día siguiente. Queda pendiente la **validación con
+  proveedor real** de `explicar` (Sprint 3), que exige cuota disponible. La caché
+  del motor distingue `maxTokens` (D-081).
 - **Descarga del APK de EAS:** el enlace del artefacto no es público; exige sesión
   de Expo del propietario o `npx eas-cli build:download`.
 - **APK local:** el actual (`local-d076`) **sí** trae modo conectado y D-074/075/076;
