@@ -59,6 +59,15 @@ describe('ResilientLlmProvider', () => {
     expect(inner.calls).toBe(3);
   });
 
+  it('no reutiliza una respuesta pedida con menos presupuesto de tokens', async () => {
+    const inner = new ConstantProvider();
+    const provider = new ResilientLlmProvider(inner, DEFAULT_RESILIENCE, fakeClock());
+    await provider.complete({ ...request(0), maxTokens: 100 });
+    await provider.complete({ ...request(0), maxTokens: 700 });
+    expect(inner.calls).toBe(2);
+    expect(provider.metrics().cacheHits).toBe(0);
+  });
+
   it('reintenta un fallo transitorio y luego acierta', async () => {
     let attempt = 0;
     const flaky: LlmProvider = {
