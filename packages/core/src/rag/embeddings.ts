@@ -1,4 +1,5 @@
 import type { Result } from '../result';
+import { tokenizeEs } from './lexical';
 
 /**
  * Proveedor de embeddings intercambiable.
@@ -14,6 +15,14 @@ export interface EmbeddingProvider {
   readonly dimensions: number;
   /** `true` si el cálculo ocurre íntegramente en el dispositivo. */
   readonly isOnDevice: boolean;
+  /**
+   * `true` si el vector es una bolsa de palabras y no captura semántica.
+   *
+   * Un proveedor léxico no debe puntuar por coseno: con pocas dimensiones, dos
+   * textos sin relación comparten cubos por colisión y la similitud deja de
+   * significar nada. En ese caso la recuperación se apoya solo en BM25.
+   */
+  readonly lexicalOnly?: boolean;
   /** Calcula el embedding de un texto. */
   embed(text: string): Promise<Result<number[]>>;
   /** Calcula embeddings por lotes; el orden de salida coincide con la entrada. */
@@ -31,6 +40,7 @@ export class HashingEmbeddingProvider implements EmbeddingProvider {
   public readonly id = 'hashing-local';
   public readonly dimensions: number;
   public readonly isOnDevice = true;
+  public readonly lexicalOnly = true;
 
   public constructor(dimensions = 256) {
     if (dimensions <= 0) {
@@ -50,7 +60,10 @@ export class HashingEmbeddingProvider implements EmbeddingProvider {
   /** Variante síncrona, útil en pruebas y en rutas de cálculo sin I/O. */
   public embedSync(text: string): number[] {
     const vector = new Array<number>(this.dimensions).fill(0);
-    for (const token of tokenize(text)) {
+    // Se usa el tokenizador de recuperación (plurales y palabras vacías
+    // normalizados) para que «recursos» y «recurso» caigan en la misma
+    // dimensión: con el tokenizador literal, esa consulta no encontraba nada.
+    for (const token of tokenizeEs(text)) {
       const index = hash(token) % this.dimensions;
       vector[index] = (vector[index] as number) + 1;
     }
