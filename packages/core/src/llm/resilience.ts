@@ -279,12 +279,16 @@ export class ResilientLlmProvider implements LlmProvider {
  * Solo se cachea lo determinista (temperatura 0): con temperatura > 0 la misma
  * entrada puede dar salidas distintas a propósito y servir una copia sería
  * cambiar el comportamiento del modelo sin avisar.
+ *
+ * `maxTokens` forma parte de la clave: el mismo prompt con menos presupuesto
+ * puede devolver una respuesta truncada, y servirla a quien pidió más sería
+ * entregar un resultado incompleto con apariencia de completo.
  */
 function cacheKey(request: LlmCompletionRequest): string {
   if (request.temperature > 0) {
     return `nocache:${Math.random()}`;
   }
-  return `${request.purpose}\u0000${request.system}\u0000${request.user}`;
+  return `${request.purpose}\u0000${request.maxTokens}\u0000${request.system}\u0000${request.user}`;
 }
 
 /** `true` si merece la pena reintentar el fallo. */

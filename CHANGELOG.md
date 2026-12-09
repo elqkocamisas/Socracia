@@ -4,6 +4,23 @@ Todos los cambios relevantes de Socracia. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Cambiado
+
+- **`/llm/complete` rota modelos como `/mayeutic/*` (D-080).** La ruta que sirve
+  la repregunta y la explicación construía un solo modelo; al agotarse su cuota
+  gratuita devolvía 429 hasta el día siguiente. Ahora recorre la misma lista
+  (`GEMINI_MODEL` + `GEMINI_MODELS`, resuelta en `apps/api/src/models.ts`) y solo
+  cambia de modelo ante fallos que otro podría evitar.
+- **La lista de modelos del backend vive en un único sitio**
+  (`apps/api/src/models.ts`), compartida por `/mayeutic/*` y `/llm/complete`.
+
+### Corregido
+
+- **La caché del motor distingue `maxTokens` (D-081).** El mismo prompt con menos
+  presupuesto podía devolver una respuesta truncada y servirse a quien pidió más.
+
 ## [1.0.0] — 2026-11-04
 
 Primera versión completa del producto: app móvil de un solo usuario, local-first.

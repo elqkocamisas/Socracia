@@ -288,6 +288,15 @@ Trampas conocidas:
   `apps/api/src/llmProvider.ts` lo cablea con `OpenAiCompatProvider` + Gemini.
   Al tocar la composición del backend, comprobar que `deps.llm` no vuelve a
   quedar en `null`; la prueba `llmProvider.test.ts` lo protege.
+- **`/llm/complete` rota modelos (D-080); no volver a un solo proveedor.** La
+  cuota gratuita es **por modelo**: con uno solo, agotarlo dejaba la repregunta y
+  la explicación en 429 hasta el día siguiente. La lista vive en **un** sitio,
+  `apps/api/src/models.ts` (`GEMINI_MODEL` + `GEMINI_MODELS`), y la comparten las
+  dos rutas. `RotatingLlmProvider` solo rota ante fallos que otro modelo podría
+  evitar; `no-configurado` y `sin-consentimiento` son globales y no rotan. La
+  resiliencia (caché, presupuesto, cortocircuito) envuelve a la rotación, no a
+  cada modelo. La clave de caché incluye `maxTokens` (D-081): una respuesta
+  truncada no se sirve a quien pidió más.
 - **Generar 3 preguntas exige presupuesto de tokens.** Con `max_tokens: 1200` el
   JSON de tres preguntas se truncaba y el backend devolvía 502 de formato (2 de
   3 intentos fallaban); con 2400 pasa. No es una constante universal: si se sube

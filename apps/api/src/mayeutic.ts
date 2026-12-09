@@ -9,25 +9,10 @@ import {
   type UserAnswer,
 } from '@socracia/core';
 import type { Result } from '@socracia/core';
+import { DEFAULT_MODEL, resolveModels } from './models';
 
 const MAX_SOURCE_CHARS = 12_000;
 const MAX_ANSWER_CHARS = 6_000;
-
-/**
- * Modelo gratuito por defecto. `gemini-3.8-flash` quedó fuera: en el nivel
- * gratuito devuelve 503 («high demand») de forma sistemática. `gemini-3.6-flash`
- * responde, respeta el esquema de salida y su cuota gratuita es suficiente.
- */
-const DEFAULT_MODEL = 'gemini-3.6-flash';
-
-/**
- * Modelos de respaldo por defecto. El nivel gratuito de Gemini limita a ~5
- * peticiones por minuto y ~20 por día **y modelo**, así que una sola sesión de
- * estudio —o una suite de evals— agota un modelo enseguida. Rotar entre varios
- * modelos gratuitos mantiene el motor disponible sin coste. Configurable con
- * `GEMINI_MODELS` (lista separada por comas).
- */
-const DEFAULT_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
 /** Proveedor configurable para generar preguntas y evaluar respuestas. */
 export interface MayeuticAiService {
@@ -61,13 +46,10 @@ export class GeminiMayeuticService implements MayeuticAiService {
     model = process.env.GEMINI_MODEL ?? DEFAULT_MODEL,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {
-    const configured = (process.env.GEMINI_MODELS ?? '')
-      .split(',')
-      .map((name) => name.trim())
-      .filter((name) => name.length > 0);
-    // El primero es el principal; los demás solo se usan si aquel agota cuota o
-    // no está disponible. Sin lista explícita se usan los respaldos por defecto.
-    this.models = [model, ...(configured.length > 0 ? configured : DEFAULT_FALLBACK_MODELS)];
+    // El nivel gratuito limita a ~5 peticiones por minuto y ~20 por día **y
+    // modelo**: una sola sesión de estudio agota un modelo enseguida. La lista
+    // (principal y respaldos) es la misma que usa `/llm/complete`.
+    this.models = resolveModels({ ...process.env, GEMINI_MODEL: model });
   }
 
   /** Modelo principal; se publica en `/health` (nunca la clave). */

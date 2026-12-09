@@ -1815,3 +1815,62 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   en `apps/api/src/__tests__/mayeutic.test.ts` que fijan temperature 0 y la
   rúbrica). Pendiente: verificar `followUp`/`explanation` con proveedor real (la
   cuota gratuita se agota antes; informativo, no bloquea G3).
+
+## D-080 — `/llm/complete` rota modelos como `/mayeutic/*`
+
+- **Fecha:** cierre del Sprint 3 (2026-12-09)
+- **Contexto:** el riesgo abierto nº 4 del dictamen 1.0.0. La cuota gratuita de
+  Gemini se limita **por modelo**, y `/mayeutic/*` ya rotaba entre tres modelos,
+  pero `/llm/complete` —la ruta que sirve la **repregunta** y la **explicación**—
+  construía **un solo** `OpenAiCompatProvider`. Al agotarse ese modelo, la ruta
+  devolvía 429 constante hasta el día siguiente: la app degradaba a la heurística
+  (correcto por F2/D-072), pero la mitad «con modelo» de esas dos tareas quedaba
+  inutilizable y no se podía validar con proveedor real.
+- **Decisión:**
+  1. Nuevo `RotatingLlmProvider` en `packages/core/src/llm/rotation.ts`: recorre
+     una lista ordenada de proveedores y devuelve la primera respuesta válida.
+     Solo rota ante fallos que **otro modelo podría evitar** (`cuota`, `http`,
+     `red`, `timeout`, `respuesta-invalida`, `circuito-abierto`,
+     `presupuesto-agotado`). **No** rota ante `no-configurado` (clave rechazada)
+     ni `sin-consentimiento`: son condiciones globales y rotar solo multiplicaría
+     la espera.
+  2. `createLlmProvider` (`apps/api/src/llmProvider.ts`) construye un
+     `OpenAiCompatProvider` por modelo (corte de 10 s por intento) y envuelve la
+     rotación en **un** `ResilientLlmProvider`. Así la caché, el presupuesto y el
+     cortocircuito son del servicio, no de cada modelo, y un reintento vuelve a
+     recorrer la lista desde el principal.
+  3. La lista de modelos deja de estar duplicada: `apps/api/src/models.ts`
+     (`resolveModels`) la resuelve desde `GEMINI_MODEL` y `GEMINI_MODELS`, la
+     deduplica y la comparten `/mayeutic/*` y `/llm/complete`.
+- **Motivos:** la rotación ya era el comportamiento probado de `/mayeutic/*`; dos
+  rutas con políticas distintas para el mismo proveedor era una fuente de fallos
+  silenciosos. El puerto `LlmProvider` no cambia, así que el móvil y el resto del
+  motor no se enteran.
+- **Alternativas descartadas:** (a) envolver cada modelo en su propio
+  `ResilientLlmProvider`: multiplica presupuesto y caché por modelo y permite que
+  un cortocircuito abierto en un modelo se confunda con el estado del servicio;
+  (b) rotar en el cliente móvil: exigiría que el móvil conociera los modelos y
+  multiplicaría las peticiones con el mismo 429.
+- **Consecuencias:** sin cambios de firma pública. La rotación se prueba con
+  proveedores guionizados en `packages/core/src/llm/__tests__/rotation.test.ts` y
+  de extremo a extremo (ruta incluida) en
+  `apps/api/src/__tests__/llmProvider.test.ts`. **Sigue pendiente la validación
+  con proveedor real** de `explicar` (Sprint 3 del checklist): la rotación
+  elimina la dependencia de un único modelo, pero no sustituye la evidencia real.
+
+## D-081 — La clave de caché del motor incluye `maxTokens`
+
+- **Fecha:** cierre del Sprint 3 (2026-12-09)
+- **Contexto:** `cacheKey` de `ResilientLlmProvider` indexaba por propósito,
+  sistema y datos del usuario, pero **no** por `maxTokens`. El mismo prompt con
+  menos presupuesto puede devolver una respuesta **truncada**; servirla a quien
+  pidió más entrega un resultado incompleto con apariencia de completo. El riesgo
+  quedó anotado al diagnosticar el truncado de la explicación (D-075, «la clave de
+  caché no incluye `maxTokens`»), donde además impedía atribuir el fallo a una
+  causa.
+- **Decisión:** añadir `maxTokens` a la clave. Ningún otro campo cambia.
+- **Motivos:** la caché solo puede devolver lo que se pidió exactamente. El coste
+  es nulo (una entrada más por presupuesto distinto).
+- **Consecuencias:** prueba de regresión en
+  `packages/core/src/llm/__tests__/resilience.test.ts`. No cambia el contrato ni
+  el comportamiento observable salvo no reutilizar respuestas de otro presupuesto.

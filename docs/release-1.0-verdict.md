@@ -72,6 +72,44 @@ Se distingue con precisión qué está **documentado**, **implementado**, **prob
 con proveedor falso** y **validado con proveedor real o en dispositivo**. Una
 puerta no se da por cumplida sin evidencia ejecutada **en esta sesión**.
 
+## Estado de esta sesión (cierre del Sprint 3, 2026-12-09)
+
+Sesión de **cierre del Sprint 3** del checklist: se ataca el único frente con
+trabajo de código pendiente (la dependencia de un solo modelo en `/llm/complete`)
+y se re-verifica la puerta local de tiendas.
+
+1. **F0 — línea base.** `npm run verify` **en verde** antes de tocar nada: **668
+   pruebas** (363 core, 72 api, 233 móvil), 86 suites, 0 fallos.
+2. **Rotación de modelos en `/llm/complete` (D-080).** La ruta construía **un
+   solo** `OpenAiCompatProvider`; al agotarse su cuota gratuita devolvía 429 hasta
+   el día siguiente. Ahora `RotatingLlmProvider` (núcleo) recorre la misma lista
+   que `/mayeutic/*`, resuelta en un único sitio (`apps/api/src/models.ts`), y solo
+   cambia de modelo ante fallos que otro podría evitar. `no-configurado` y
+   `sin-consentimiento` no rotan.
+3. **Caché con `maxTokens` (D-081).** Se cierra la hipótesis anotada al
+   diagnosticar el truncado de D-075: una respuesta pedida con menos presupuesto no
+   se sirve a quien pidió más.
+4. **G1 — verde, ejecutado:** **681 pruebas** (371 core —evals 32/32—, 77 api,
+   233 móvil), 87 suites, 0 fallos. `lint` y `typecheck` en verde.
+5. **Puerta local de tiendas (checklist §0), ejecutada:** `expo export` de
+   **Android** (2,2 MB, 752 módulos) e **iOS** (2,2 MB) completan;
+   `storeAssets.test.ts` y `storeListing.test.ts` dan **20/20**; el barrido de
+   secretos solo encuentra identificadores y fixtures.
+6. **Publicación del trabajo: bloqueada por permisos.** El entorno **no tiene un
+   token con permiso de escritura**: `git push` devuelve `403` («Permission to
+   elqkocamisas/Socracia.git denied») y `POST /pulls` devuelve `403`. La rama
+   `sprint-3-rotacion-llm-complete` queda preparada en local con tres commits y un
+   `git bundle` (`dist/sprint-3-rotacion-llm-complete.bundle`); el push y el PR
+   son **paso humano**.
+7. **Nivel de evidencia:** rotación y caché **implementadas y probadas con
+   proveedor falso** (núcleo y ruta). La validación con proveedor real de
+   `explicar` sigue **pendiente de cuota** y no se declara cumplida.
+
+**Conclusión de la sesión:** el riesgo «repregunta/explicación dependen de un
+único modelo» queda **mitigado en código y probado**. El dictamen **no cambia**:
+sigue **NO-GO**, sostenido solo en **G7 (descarga/instalación del APK de EAS)** y
+**G8 (smoke humano)**, más la validación real de la explicación.
+
 ## Estado de esta sesión (estabilización de G3)
 
 Sesión de **estabilización de G3** (la puerta flaky). Objetivo: que la
@@ -508,14 +546,13 @@ eval:real` dan **100.0 % / 96.7 % / 96.6 %** de concordancia (mediana 96.7 %,
    aunque el ajuste esté activado. El arreglo llega con el APK recompilado.
 3. **G8 pendiente y humano.** El smoke en teléfono real no lo puede ejecutar un
    agente. Checklist en `docs/release-1.0-smoke.md`.
-4. **Repregunta y explicación del modelo dependen de un único modelo.** La ruta
-   `/llm/complete` (repregunta/explicación) usa un solo modelo
-   (`createLlmProvider`); al agotarse su cuota diaria gratuita devuelve 429
-   constante, mientras `/mayeutic/*` rota entre tres modelos. En la app esto
-   **degrada a la heurística** (D-043/D-072), que es el comportamiento exigido por
-   F2, pero la mitad «con modelo» de esas dos tareas queda a merced de la cuota.
-   Mejora recomendada (no bloqueante): hacer que `/llm/complete` rote modelos como
-   `/mayeutic/*`.
+4. **Repregunta y explicación: rotación de modelos (D-080, mitigado).** La ruta
+   `/llm/complete` construía **un solo** modelo y, al agotarse su cuota diaria
+   gratuita, devolvía 429 constante. Ahora rota entre la misma lista que
+   `/mayeutic/*` y solo cambia de modelo ante fallos que otro podría evitar. En la
+   app, un fallo sigue **degradando a la heurística** (D-043/D-072), que es el
+   comportamiento exigido por F2. Riesgo residual: la **validación con proveedor
+   real** de `explicar` sigue pendiente por cuota (Sprint 3 del checklist).
 5. **APK local no es el artefacto de EAS.** `dist/socracia-1.0.0-local-d076.apk`
    se compiló en local (firma de depuración); sirve para probar, no para publicar.
    El APK «oficial» sale del build de EAS con el perfil `release-apk`. Y, como se

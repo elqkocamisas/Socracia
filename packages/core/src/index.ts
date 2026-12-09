@@ -33,6 +33,7 @@ export * from './llm/types';
 export * from './llm/json';
 export * from './llm/prompts';
 export * from './llm/resilience';
+export * from './llm/rotation';
 export * from './llm/evaluator';
 export * from './llm/fakeProvider';
 export * from './llm/ports';

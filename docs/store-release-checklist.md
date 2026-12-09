@@ -6,6 +6,18 @@ impiden la subida.
 
 ## 0. Puerta de calidad local
 
+> **Verificado el 2026-12-09 en la sesión de cierre del Sprint 3** (repetir antes
+> de cada envío):
+>
+> - `npm run verify`: **681 pruebas** (371 core, 77 api, 233 móvil), 87 suites, 0
+>   fallos; lint y typecheck en verde.
+> - `npx expo export --platform android` → bundle Hermes de **2,2 MB** (752
+>   módulos) y `npx expo export --platform ios` → **2,2 MB**. Ambos completan.
+> - `storeAssets.test.ts` y `storeListing.test.ts`: **20/20**.
+> - `git grep -nE "serviceAccount|BEGIN PRIVATE KEY|password" -- ':!*.md'` solo
+>   devuelve **identificadores y datos de prueba** (`password` como parámetro,
+>   `contrasena-larga` en fixtures); **ningún valor de credencial**.
+
 - [ ] `npm run verify` pasa (lint + typecheck + pruebas de los tres workspaces).
 - [ ] El bundle de producción se genera:
       `cd apps/mobile && npx expo export --platform ios && npx expo export --platform android`.
