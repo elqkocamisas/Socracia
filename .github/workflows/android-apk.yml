@@ -1,0 +1,101 @@
+name: APK Android
+
+# Compila un APK instalable en los runners de GitHub, sin EAS.
+#
+# Para qué sirve: el plan gratuito de EAS agota las compilaciones de baja
+# prioridad y las nuevas esperan al día 1 del mes siguiente. Este flujo no
+# consume esa cuota ni depende de credenciales de Expo: genera el proyecto
+# nativo con `expo prebuild` y compila con Gradle.
+#
+# Qué produce: un APK de release firmado con la clave de depuración (la que
+# genera la plantilla de Expo). Es instalable y sirve para el smoke test en
+# dispositivo, pero **no** vale para Google Play: la tienda exige una firma de
+# subida propia. Para tiendas sigue siendo EAS o una compilación local firmada.
+
+on:
+  workflow_dispatch:
+    inputs:
+      variante:
+        description: Tipo de compilación
+        type: choice
+        default: release
+        options: [release, debug]
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK ${{ inputs.variante || 'release' }} (Gradle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Mismos valores que el perfil `release-apk` de eas.json: sin esto el APK
+      # apuntaría a localhost y la nube quedaría apagada.
+      EXPO_PUBLIC_API_BASE_URL: https://socracia.onrender.com
+      EXPO_PUBLIC_CLOUD_PROCESSING: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Generar el proyecto Android
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Compilar con Gradle
+        working-directory: apps/mobile/android
+        run: ./gradlew assemble${{ inputs.variante == 'debug' && 'Debug' || 'Release' }} --no-daemon --stacktrace
+
+      - name: Localizar el APK
+        id: apk
+        run: |
+          ruta=$(find apps/mobile/android/app/build/outputs/apk -name '*.apk' | head -1)
+          if [ -z "$ruta" ]; then
+            echo "::error::Gradle no generó ningún APK."
+            exit 1
+          fi
+          echo "ruta=$ruta" >> "$GITHUB_OUTPUT"
+          echo "nombre=socracia-1.0.0-${{ inputs.variante || 'release' }}-${GITHUB_SHA::7}.apk" >> "$GITHUB_OUTPUT"
+          ls -lh "$ruta"
+
+      - name: Publicar el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.nombre }}
+          path: ${{ steps.apk.outputs.ruta }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resumen
+        run: |
+          {
+            echo "### APK Android"
+            echo ""
+            echo "| Dato | Valor |"
+            echo "| --- | --- |"
+            echo "| Artefacto | \`${{ steps.apk.outputs.nombre }}\` |"
+            echo "| Tamaño | $(du -h "${{ steps.apk.outputs.ruta }}" | cut -f1) |"
+            echo "| SHA-256 | \`$(sha256sum "${{ steps.apk.outputs.ruta }}" | cut -d' ' -f1)\` |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo ""
+            echo "Firmado con la clave de depuración: instalable para pruebas, no válido para Google Play."
+          } >> "$GITHUB_STEP_SUMMARY"

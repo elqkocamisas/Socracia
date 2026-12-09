@@ -1896,3 +1896,23 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   un AAB/IPA firmado. `EXPO_PUBLIC_API_BASE_URL` se fija en Netlify y se incrusta
   en el bundle. La exportación es estática, así que migrar a Cloudflare Pages o a
   cualquier CDN no exige cambios de código.
+
+## D-083 — El APK de prueba se compila en GitHub Actions, sin EAS
+
+- **Fecha:** 2026-12-09
+- **Contexto:** EAS no entrega compilaciones: la cuota gratuita de builds de baja
+  prioridad se agota y las nuevas esperan al día 1 del mes siguiente. Sin binario
+  no se puede hacer el smoke test en dispositivo (G8) ni comprobar la app fuera
+  del navegador. `docs/build-apk-local.md` ya describía la compilación con Gradle,
+  pero dejaba la automatización como «trabajo aparte».
+- **Decisión:** añadir `.github/workflows/android-apk.yml`, que ejecuta
+  `expo prebuild` y `assembleRelease` con Gradle en `ubuntu-latest` y publica el
+  APK como artefacto. Se lanza a mano o al empujar una etiqueta `v*`.
+- **Motivos:** el repositorio es público, así que los minutos de Actions son
+  gratuitos; no consume la cuota de EAS ni exige credenciales de Expo. El
+  resultado es un APK instalable en minutos, no en días.
+- **Consecuencias:** el APK va firmado con la clave de depuración que genera la
+  plantilla de Expo. Sirve para el smoke test y **no** para Google Play, que exige
+  una firma de subida propia. El `versionCode` es el de `app.json`, no el que
+  asigna EAS en remoto. Cuando EAS vuelva a compilar, su APK sigue siendo el
+  artefacto de referencia para G7.

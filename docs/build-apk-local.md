@@ -76,5 +76,7 @@ cámara, ubicación ni contactos.
   ejecutándola. Antes de enviar a revisión, instálela en un teléfono real.
 - **`prebuild` toca `package.json`.** Cambia los scripts `android`/`ios` a
   `expo run:*`. Revise `git status` y descarte ese cambio si no lo quiere.
-- **CI.** No se compila aquí (decisión D-029). Esta guía es para ejecución
-  manual; automatizarla es trabajo aparte.
+- **CI.** Automatizado desde 2026-12-09 (D-083): el flujo
+  `.github/workflows/android-apk.yml` ejecuta estos mismos pasos en
+  `ubuntu-latest` y publica el APK como artefacto. Esta guía sigue siendo la
+  referencia para compilar a mano.
