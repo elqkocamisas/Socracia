@@ -26,18 +26,24 @@ export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = {
  * fronteras semánticas que guían el troceado.
  */
 export function normalizeText(raw: string): string {
-  return raw
-    .replace(/\r\n?/g, '\n')
-    .split(/\n[ \t]*\n/)
-    .map((paragraph) =>
-      paragraph
-        .split('\n')
-        .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-        .filter((line) => line.length > 0)
-        .join(' '),
-    )
-    .filter((paragraph) => paragraph.length > 0)
-    .join('\n\n');
+  return (
+    raw
+      .replace(/\r\n?/g, '\n')
+      // Un guion al final de línea seguido de minúscula es casi siempre una
+      // palabra partida por la justificación del PDF («adminis-\ntración»).
+      // Sin unirlo, el término llega roto al índice y no se recupera nunca.
+      .replace(/(\p{Ll})-\n\s*(\p{Ll})/gu, '$1$2')
+      .split(/\n[ \t]*\n/)
+      .map((paragraph) =>
+        paragraph
+          .split('\n')
+          .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+          .filter((line) => line.length > 0)
+          .join(' '),
+      )
+      .filter((paragraph) => paragraph.length > 0)
+      .join('\n\n')
+  );
 }
 
 /**

@@ -1916,3 +1916,27 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   una firma de subida propia. El `versionCode` es el de `app.json`, no el que
   asigna EAS en remoto. Cuando EAS vuelva a compilar, su APK sigue siendo el
   artefacto de referencia para G7.
+
+## D-084 — La recuperación local puntúa con BM25; el coseno solo cuenta con un proveedor semántico
+
+- **Fecha:** 2026-12-09
+- **Contexto:** la auditoría del APK midió dos defectos de recuperación.
+  (1) El proveedor léxico comparaba bolsas de palabras sin reducir plurales, así
+  que «recursos administrativos» no encontraba un fragmento que decía «recurso
+  administrativo»: cero coincidencias. (2) Con 256 dimensiones y treinta tokens
+  por fragmento, las colisiones de hashing son casi seguras, y dos textos sin
+  relación alcanzaban 0.28 de similitud: un falso positivo por encima del umbral.
+- **Decisión:** la puntuación de recuperación depende de lo que sepa el
+  proveedor. Un proveedor marcado `lexicalOnly` (el de hashing) puntúa **solo con
+  BM25** —IDF, saturación y normalización por longitud— sobre tokens
+  normalizados (tildes, plurales y palabras vacías). Un proveedor semántico
+  mezcla coseno y BM25 al 50 %. Además, `normalizeText` reconstruye las palabras
+  partidas por el guion de fin de línea del PDF.
+- **Motivos:** BM25 es el estimador correcto para recuperación léxica y no
+  necesita modelo ni memoria adicional; el coseno de una bolsa de palabras
+  dispersa no es una señal fiable. La mezcla conserva el valor del coseno cuando
+  el vector sí captura semántica.
+- **Consecuencias:** con el proveedor actual la recuperación mejora en plurales y
+  deja de citar fuentes irrelevantes; el umbral `DEFAULT_RELEVANCE.minScore`
+  sigue siendo 0.2 y las pruebas lo fijan. `HashingEmbeddingProvider` mantiene
+  los vectores por compatibilidad con la interfaz, pero ya no deciden el orden.

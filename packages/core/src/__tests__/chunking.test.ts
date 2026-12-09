@@ -5,6 +5,18 @@ describe('normalizeText', () => {
     expect(normalizeText('Hola\r\n   mundo\t\tcruel\n\n\n\nfin')).toBe('Hola mundo cruel\n\nfin');
   });
 
+  it('reconstruye palabras partidas por el guion de fin de línea', () => {
+    expect(normalizeText('El procedimiento adminis-\ntrativo común')).toBe(
+      'El procedimiento administrativo común',
+    );
+  });
+
+  it('conserva el guion cuando la línea siguiente empieza en mayúscula', () => {
+    expect(normalizeText('régimen político-\nAdministrativo')).toContain(
+      'político- Administrativo',
+    );
+  });
+
   it('une líneas de un mismo párrafo con espacio', () => {
     expect(normalizeText('línea uno\nlínea dos')).toBe('línea uno línea dos');
   });

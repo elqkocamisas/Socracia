@@ -7,7 +7,12 @@ import type {
 } from '../domain/types';
 import type { Result } from '../result';
 import { chunkText, type ChunkOptions, DEFAULT_CHUNK_OPTIONS } from './chunking';
-import { embedChunks, type SearchHit, type VectorStore } from './vectorStore';
+import {
+  embedChunks,
+  HYBRID_LEXICAL_WEIGHT,
+  type SearchHit,
+  type VectorStore,
+} from './vectorStore';
 import type { EmbeddingProvider } from './embeddings';
 import { generateQuestions, type GenerateQuestionsOptions } from '../mayeu/questionGenerator';
 
@@ -112,7 +117,11 @@ export class RagEngine {
     if (!embedding.ok) {
       return embedding;
     }
-    return { ok: true, value: this.store.search(embedding.value, topK) };
+    // La consulta se pasa en texto para que el almacén mezcle coseno y BM25.
+    // Con un proveedor léxico el coseno no es una señal fiable (colisiones de
+    // hashing), así que se puntúa solo con BM25.
+    const lexicalWeight = this.provider.lexicalOnly ? 1 : HYBRID_LEXICAL_WEIGHT;
+    return { ok: true, value: this.store.search(embedding.value, topK, query, lexicalWeight) };
   }
 
   /**

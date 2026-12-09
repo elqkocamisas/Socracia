@@ -209,3 +209,19 @@ y tamaño en dispositivo físico.
 - Si se habilita la sincronización del Sprint 4 y se opta por corpus en nube:
   entonces el proveedor remoto entra por el mismo puerto, con consentimiento
   explícito por documento.
+
+## Recuperación híbrida (2026-12-09, D-084)
+
+La recuperación no puntúa igual con cualquier proveedor:
+
+- **Proveedor léxico** (`hashing-local`, el que se usa sin modelo): BM25 sobre
+  tokens normalizados (sin tildes, plurales reducidos, palabras vacías fuera).
+  El coseno de una bolsa de palabras dispersa no se usa porque las colisiones de
+  hashing producen falsos positivos.
+- **Proveedor semántico** (cuando exista): 50 % coseno + 50 % BM25. El coseno
+  aporta sinónimos y paráfrasis; BM25 mantiene la precisión en términos exactos
+  (artículos, acrónimos, nombres propios).
+
+El texto extraído de un PDF se normaliza antes de indexarse: se reconstruyen las
+palabras partidas por el guion de fin de línea, que de otro modo llegan rotas al
+índice y no se recuperan nunca.
