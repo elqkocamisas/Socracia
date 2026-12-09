@@ -1,0 +1,36 @@
+# Despliegue web (PWA) en Netlify — plan gratuito.
+#
+# Netlify sirve la exportación web de Expo, no un APK ni un IPA: las tiendas
+# exigen binarios nativos y eso sigue siendo EAS o una compilación local. Lo que
+# da este fichero es una app usable desde el navegador del móvil y instalable
+# como PWA, sin cola de compilación ni cuota mensual de builds.
+#
+# Requisito en el panel de Netlify (Site settings → Environment variables):
+#   EXPO_PUBLIC_API_BASE_URL = https://<api-desplegada>
+# Sin ella, la app arranca en modo solo-dispositivo y la nube queda apagada.
+
+[build]
+  command = "npm ci --no-audit --no-fund && cd apps/mobile && npx expo export --platform web --output-dir dist"
+  publish = "apps/mobile/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# La exportación web es una SPA: cualquier ruta desconocida sirve el index y el
+# enrutador de la app decide. Sin esto, recargar en una ruta interna da 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Los bundles llevan hash en el nombre: se pueden cachear para siempre.
+[[headers]]
+  for = "/_expo/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# El servicio de trabajadores de SQLite (wa-sqlite) necesita su MIME correcto.
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"

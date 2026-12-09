@@ -1874,3 +1874,25 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
 - **Consecuencias:** prueba de regresión en
   `packages/core/src/llm/__tests__/resilience.test.ts`. No cambia el contrato ni
   el comportamiento observable salvo no reutilizar respuestas de otro presupuesto.
+
+## D-082 — La versión web de la app se despliega en Netlify; las tiendas siguen en EAS
+
+- **Fecha:** 2026-12-09
+- **Contexto:** EAS no está entregando compilaciones: el plan gratuito incluye
+  compilaciones de baja prioridad que se agotan y las nuevas esperan al día 1 del
+  mes siguiente (`docs/free-stack.md` §7.1). Mientras tanto, la app no se puede
+  probar en un teléfono. El repositorio ya exportaba web (`expo export
+--platform web`) y esa exportación se verificó en navegador: onboarding,
+  pantalla principal, progreso y navegación funcionan sobre `expo-sqlite` web.
+- **Decisión:** publicar la **versión web** en **Netlify** (plan gratuito) con
+  `netlify.toml` en la raíz. Cloudflare Pages sigue reservado para la consola
+  docente del Sprint 7; no se cambia esa decisión.
+- **Motivos:** la configuración vive en el repositorio (build, publish, SPA y
+  caché), el plan gratuito cubre 100 GB y 300 minutos de build, los despliegues
+  de vista previa son automáticos y no hay cola de compilación. No toca el
+  pipeline nativo ni las credenciales de las tiendas.
+- **Consecuencias:** existe una URL usable hoy, instalable como PWA, que **no
+  sustituye** al binario de las tiendas: App Store y Google Play siguen exigiendo
+  un AAB/IPA firmado. `EXPO_PUBLIC_API_BASE_URL` se fija en Netlify y se incrusta
+  en el bundle. La exportación es estática, así que migrar a Cloudflare Pages o a
+  cualquier CDN no exige cambios de código.
