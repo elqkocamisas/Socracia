@@ -571,3 +571,25 @@ Guía de uso: `docs/test-bench.md`.
 - **Pendiente antes de publicar en Play:** el manifiesto declara
   `SYSTEM_ALERT_WINDOW` (viene de la plantilla de Expo y no se usa). Es un permiso
   sensible: hay que retirarlo o justificarlo en la ficha.
+
+## Canal de demostración (2026-12-10)
+
+APK universal para enseñar la app en cualquier teléfono, sin tiendas. Guía:
+`docs/demo-apk.md`. Decisión: D-087.
+
+- **Descarga:** prepublicación `demo-1.0.0-b14`
+  (`socracia-demo-1.0.0-b14.apk`, 54,2 MB). Paquete `es.socracia.demo`, nombre
+  «Socracia Demo», versionCode 14, arm64-v8a + armeabi-v7a + x86_64.
+- **Cómo se genera:** `gh workflow run android-apk.yml -f variante=release -f canal=demo`.
+  El canal fija `APP_VARIANT=demo`; `app.config.js` cambia paquete, nombre,
+  esquema e icono, y el flujo compila las tres arquitecturas.
+- **Trampa: `react-native.config.js` no basta.** `expo prebuild` no lee esa
+  exclusión para la lista de paquetes; hay que usar `expo.autolinking.exclude`
+  en `apps/mobile/package.json`. Con la primera, el APK seguía pesando 158 MB.
+- **El binding de ONNX tumbaba la app al arrancar** (D-086): `onnxSession.ts` lo
+  carga bajo demanda y Android ya no lo enlaza. `libonnxruntime.so` no debe
+  aparecer en el APK; si aparece, el enlace volvió.
+- **El smoke del emulador destapó tres fallos que ninguna prueba unitaria veía:**
+  el arranque (ONNX), el diálogo de «no responde» del lanzador de CI y el teclado
+  tapando «Enviar respuesta». Los tres están corregidos en `.maestro/smoke.yaml`
+  y `scripts/smoke-android.sh`.

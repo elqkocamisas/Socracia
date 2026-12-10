@@ -1971,3 +1971,49 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   se repite en lugar de romper el arranque. El vocabulario se compacta la
   primera vez (`tokenizer.json` de 17 MB → `vocab.tsv`) para no pagar el pico de
   memoria de parsear 250 000 piezas en cada arranque.
+
+## D-086 — El runtime ONNX deja de enlazarse en Android; el modelo semántico queda a la espera
+
+- **Fecha:** 2026-12-10
+- **Contexto:** el recorrido en emulador (`.maestro/smoke.yaml`) destapó lo que
+  ninguna prueba cubría: el APK se cerraba en el primer segundo con
+  `TypeError: Cannot read property 'install' of null`. El binding de
+  `onnxruntime-react-native` ejecuta `NativeModules.Onnxruntime.install()` al
+  importarse y, en Android con React Native 0.88, ese módulo no está expuesto:
+  el paquete es de la arquitectura antigua (`ReactPackage.createNativeModules`).
+  Como `App.tsx` importaba el servicio, el fallo tumbaba la app antes de pintar
+  la primera pantalla. El mismo paquete añadía 36 MB de `libonnxruntime.so` por
+  arquitectura a un APK que no podía usarlos.
+- **Decisión:** el binding se carga bajo demanda (`onnxSession.ts`) y el paquete
+  se excluye del enlazado en Android (`expo.autolinking.exclude`). Si el motor
+  no está, `loadSemanticProvider` devuelve `null`, la app usa la recuperación
+  léxica (D-084) y la tarjeta del modelo lo explica en vez de ofrecer una
+  descarga de 23 MB que no serviría. En iOS el enlazado sigue igual.
+- **Motivos:** un arranque que depende de un módulo nativo opcional no es
+  aceptable; y 100 MB de bibliotecas muertas en un APK universal tampoco. El
+  APK de demostración pasó de 158 MB a 54,2 MB.
+- **Consecuencias:** el modelo semántico no se puede ejecutar en Android hasta
+  que exista un paquete compatible con la arquitectura nueva o se escriba un
+  módulo propio. El pipeline (tokenizador + inferencia + media ponderada) sigue
+  verificado fuera del teléfono con `scripts/verify-embedding-model.mjs` y con
+  pruebas de sesión doble. Reabrir esta decisión exige un smoke en emulador que
+  confirme `NativeModules.Onnxruntime` disponible antes de ofrecer la descarga.
+
+## D-087 — Canal `demo`: APK universal para enseñar la app fuera de las tiendas
+
+- **Fecha:** 2026-12-10
+- **Contexto:** hacen falta demostraciones en teléfonos ajenos sin pasar por
+  revisión de tienda ni por EAS, y el canal de pruebas (`APP_VARIANT=test`) está
+  pensado para diagnóstico, no para enseñar el producto.
+- **Decisión:** un tercer canal `demo` con paquete `es.socracia.demo`, nombre
+  «Socracia Demo», esquema `socracia-demo` e icono con esquina verde. Se
+  compila para arm64-v8a, armeabi-v7a y x86_64 para que se instale en cualquier
+  teléfono, y se firma con la misma clave versionada que el canal de pruebas
+  para que las actualizaciones se instalen encima.
+- **Motivos:** convivencia con la app publicada (identificador distinto),
+  cobertura de dispositivos (tres arquitecturas) y actualizaciones sin
+  desinstalar (firma estable).
+- **Consecuencias:** el APK pesa 54,2 MB; el AAB de Play no se ve afectado. El
+  recorrido de `.maestro/smoke.yaml` sigue apuntando a `es.socracia.test`; el
+  canal `demo` comparte código, así que el smoke del canal de pruebas vale como
+  verificación del comportamiento.
