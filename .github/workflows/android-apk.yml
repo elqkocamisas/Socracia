@@ -20,6 +20,11 @@ on:
         type: choice
         default: release
         options: [release, debug]
+      canal:
+        description: Canal de distribución (test = banco de pruebas, no publicable)
+        type: choice
+        default: prod
+        options: [prod, test]
   push:
     tags:
       - 'v*'
@@ -41,6 +46,12 @@ jobs:
       # apuntaría a localhost y la nube quedaría apagada.
       EXPO_PUBLIC_API_BASE_URL: https://socracia.onrender.com
       EXPO_PUBLIC_CLOUD_PROCESSING: '1'
+      # `test` produce el APK del banco de pruebas: identificador propio
+      # (es.socracia.test), icono con esquina ámbar y firma estable para que las
+      # actualizaciones se instalen encima sin desinstalar.
+      APP_VARIANT: ${{ inputs.canal == 'test' && 'test' || 'prod' }}
+      TEST_BUILD: ${{ github.run_number }}
+      TEST_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,7 +85,7 @@ jobs:
             exit 1
           fi
           echo "ruta=$ruta" >> "$GITHUB_OUTPUT"
-          echo "nombre=socracia-1.0.0-${{ inputs.variante || 'release' }}-${GITHUB_SHA::7}.apk" >> "$GITHUB_OUTPUT"
+          echo "nombre=socracia-${{ inputs.canal || 'prod' }}-1.0.0-${{ inputs.variante || 'release' }}-${GITHUB_SHA::7}.apk" >> "$GITHUB_OUTPUT"
           ls -lh "$ruta"
 
       - name: Publicar el APK
@@ -97,5 +108,5 @@ jobs:
             echo "| SHA-256 | \`$(sha256sum "${{ steps.apk.outputs.ruta }}" | cut -d' ' -f1)\` |"
             echo "| Commit | \`${GITHUB_SHA::7}\` |"
             echo ""
-            echo "Firmado con la clave de depuración: instalable para pruebas, no válido para Google Play."
+            echo "Canal: \`${{ inputs.canal || 'prod' }}\` · firmado con la clave de pruebas: instalable, no válido para Google Play."
           } >> "$GITHUB_STEP_SUMMARY"

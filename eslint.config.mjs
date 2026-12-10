@@ -41,6 +41,18 @@ export default tseslint.config(
     },
   },
   {
+    // Plugins de configuración de Expo: los carga `expo prebuild` con `require`,
+    // así que tienen que ser CommonJS.
+    files: ['apps/mobile/plugins/**/*.js'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { ...globals.node },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
     // Scripts de Node (generación de assets, tareas de build).
     files: ['scripts/**/*.mjs', 'scripts/**/*.js'],
     languageOptions: {
