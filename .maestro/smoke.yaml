@@ -36,6 +36,13 @@ name: Smoke del recorrido mayéutico
 # Un fallo no se castiga: andamiaje para reintentar.
 - tapOn: 'Tu respuesta'
 - inputText: 'No lo se, me suena pero no sabria explicarlo'
+# El teclado tapa el botón de enviar: sin cerrarlo, Maestro no lo alcanza.
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: 'Enviar respuesta'
+    direction: DOWN
+    timeout: 30000
 - tapOn: 'Enviar respuesta'
 - extendedWaitUntil:
     visible: 'Pista para pensar'
