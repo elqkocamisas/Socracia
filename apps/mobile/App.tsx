@@ -23,6 +23,7 @@ import { ExpoModelStorage, MODEL_BASE_DIRECTORY } from './src/services/expoModel
 import { SemanticModelManager } from './src/services/semanticModel';
 import { loadSemanticProvider } from './src/services/semanticEmbedding';
 import { BUILD_INFO, IS_TEST_BUILD } from './src/services/appVariant';
+import { createTestSettingsStore, DEFAULT_TEST_SETTINGS } from './src/services/testSettings';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { setProcessingPolicy } from './src/services/privacySettings';
 import { minTouchTarget, radius, spacing, type ThemeColors } from './src/theme/tokens';
@@ -65,12 +66,19 @@ async function startServices(): Promise<{ services: AppServices; degraded: boole
   // bloquea el arranque ni lanza: un modelo corrupto se trata como ausente.
   const storage = new ExpoModelStorage();
   const semantic = await loadSemanticProvider(semanticModelManager, storage);
+  // En el banco de pruebas el backend y el modo local se eligen en la app, así
+  // que se leen antes de arrancar los servicios. En producción no se toca nada.
+  const testSettings = IS_TEST_BUILD
+    ? await createTestSettingsStore(MODEL_BASE_DIRECTORY).load()
+    : DEFAULT_TEST_SETTINGS;
   try {
     const services = await bootstrap({
       picker,
       reader,
       openDatabase: openDatabaseAsync,
       nativeModule,
+      ...(testSettings.apiBaseUrl ? { apiBaseUrl: testSettings.apiBaseUrl } : {}),
+      ...(testSettings.offline ? { cloudAvailable: false } : {}),
       ...(semantic
         ? {
             embedding: {
@@ -272,6 +280,7 @@ function AppShell({
             onOpenLegal={(documentId) => goTo({ name: 'legal', documentId })}
             modelManager={semanticModelManager}
             onModelInstalled={onReload}
+            onReload={onReload}
           />
         ) : null}
         {route.name === 'legal' ? (

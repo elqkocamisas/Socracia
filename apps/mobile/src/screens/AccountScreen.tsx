@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 
 import { ErrorNotice } from '../components/States';
+import { TestEnvironmentCard } from '../components/TestEnvironmentCard';
+import { IS_TEST_BUILD } from '../services/appVariant';
 import {
   describeCurrentPolicy,
   isCloudToggleVisible,
@@ -43,6 +45,8 @@ export interface AccountScreenProps {
   readonly modelManager?: SemanticModelManager;
   /** Se llama cuando el modelo termina de descargarse para recargar servicios. */
   readonly onModelInstalled?: () => void;
+  /** Rehace los servicios desde cero; lo usa el panel del banco de pruebas. */
+  readonly onReload?: () => void;
 }
 
 type ScreenState =
@@ -67,6 +71,7 @@ export function AccountScreen({
   onOpenLegal,
   modelManager,
   onModelInstalled,
+  onReload,
 }: AccountScreenProps): React.JSX.Element {
   const { theme, preference, setPreference } = useTheme();
   const colors = theme.colors;
@@ -490,6 +495,8 @@ export function AccountScreen({
           )}
         </View>
       ) : null}
+
+      {IS_TEST_BUILD ? <TestEnvironmentCard onReload={onReload ?? (() => undefined)} /> : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Diagnóstico del motor</Text>
