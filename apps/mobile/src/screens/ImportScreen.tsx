@@ -3,7 +3,14 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import type { KnowledgeDocument } from '@socracia/core';
 
-import { deleteDocument, importDocument, type AppServices } from '../services/appServices';
+import {
+  deleteDocument,
+  importBundledText,
+  importDocument,
+  type AppServices,
+} from '../services/appServices';
+import { IS_TEST_BUILD } from '../services/appVariant';
+import { DEMO_DOCUMENT_NAME, DEMO_DOCUMENT_TEXT } from '../demo/demoDocument';
 import { UNSUPPORTED_MESSAGE } from '../services/documentImport';
 import { useThemeColors } from '../theme/ThemeProvider';
 import { minTouchTarget, radius, spacing, type ThemeColors } from '../theme/tokens';
@@ -76,6 +83,20 @@ export function ImportScreen({
     await refresh();
   }, [services, refresh, now]);
 
+  const onLoadDemo = useCallback(async () => {
+    setState({ kind: 'importando' });
+    const result = await importBundledText(
+      services,
+      { fileName: DEMO_DOCUMENT_NAME, text: DEMO_DOCUMENT_TEXT },
+      now(),
+    );
+    if (!result.ok) {
+      setState({ kind: 'error', message: result.error.message || UNSUPPORTED_MESSAGE });
+      return;
+    }
+    await refresh();
+  }, [services, refresh, now]);
+
   const onConfirmDelete = useCallback(
     async (documentId: string) => {
       setState({ kind: 'importando' });
@@ -126,6 +147,17 @@ export function ImportScreen({
       >
         <Text style={styles.buttonLabel}>{busy ? 'Procesando…' : 'Adjuntar temario'}</Text>
       </Pressable>
+
+      {IS_TEST_BUILD ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onLoadDemo}
+          disabled={busy}
+          style={[styles.secondaryButton, busy && styles.buttonDisabled]}
+        >
+          <Text style={styles.secondaryButtonLabel}>Cargar temario de ejemplo</Text>
+        </Pressable>
+      ) : null}
 
       {busy ? (
         <View style={styles.progressRow}>
@@ -280,6 +312,20 @@ const makeStyles = (colors: ThemeColors): ReturnType<typeof StyleSheet.create> =
     },
     buttonDisabled: {
       opacity: 0.6,
+    },
+    secondaryButton: {
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: radius.md,
+      paddingVertical: spacing.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: minTouchTarget,
+    },
+    secondaryButtonLabel: {
+      color: colors.primary,
+      fontSize: 16,
+      fontWeight: '600',
     },
     buttonLabel: {
       color: colors.primaryContrast,
