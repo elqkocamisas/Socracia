@@ -1,0 +1,59 @@
+appId: es.socracia.test
+name: Smoke del recorrido mayéutico
+---
+# Arranque limpio: simula una instalación nueva en cada ejecución.
+- launchApp:
+    clearState: true
+
+# Onboarding: se omite para llegar a la biblioteca sin fijar política.
+- extendedWaitUntil:
+    visible: 'Omitir'
+    timeout: 90000
+- tapOn: 'Omitir'
+
+# Biblioteca vacía con el temario de ejemplo del canal de pruebas.
+- scrollUntilVisible:
+    element:
+      text: 'Cargar temario de ejemplo'
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: 01-biblioteca-vacia
+
+- tapOn: 'Cargar temario de ejemplo'
+- extendedWaitUntil:
+    visible: 'temario-ejemplo'
+    timeout: 120000
+- takeScreenshot: 02-documento-indexado
+
+# La sesión arranca con una pregunta anclada a una fuente del documento.
+- tapOn: 'Estudiar'
+- extendedWaitUntil:
+    visible: 'Pregunta'
+    timeout: 120000
+- assertVisible: 'Fuente:.*'
+- takeScreenshot: 03-pregunta-con-fuente
+
+# Un fallo no se castiga: andamiaje para reintentar.
+- tapOn: 'Tu respuesta'
+- inputText: 'No lo se, me suena pero no sabria explicarlo'
+- tapOn: 'Enviar respuesta'
+- extendedWaitUntil:
+    visible: 'Pista para pensar'
+    timeout: 120000
+- takeScreenshot: 04-andamiaje
+
+# El progreso recoge la laguna del concepto fallado.
+- tapOn: 'Progreso'
+- extendedWaitUntil:
+    visible: 'Lagunas detectadas'
+    timeout: 60000
+- takeScreenshot: 05-progreso
+
+# El informe de diagnóstico está disponible en el canal de pruebas.
+- tapOn: 'Cuenta'
+- scrollUntilVisible:
+    element:
+      text: 'Generar y compartir informe'
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: 06-ajustes
