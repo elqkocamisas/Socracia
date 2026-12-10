@@ -19,6 +19,8 @@ apps/mobile/ios/
 # Native / EAS
 *.jks
 *.keystore
+# La clave del canal de pruebas es pública a propósito (no firma nada publicable).
+!apps/mobile/keystore/socracia-test.keystore
 *.p8
 *.p12
 *.key
