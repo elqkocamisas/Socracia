@@ -31,9 +31,34 @@ pedirá desinstalar antes de instalar.
    Android lo pida.
 4. Abre **Socracia Test**: verás el banner ámbar de banco de pruebas.
 
-Requisitos: Android 8 o superior, ARM64. El modelo semántico (unos 23 MB) se
+Requisitos: Android 7.0 (API 24) o superior, ARM64. El modelo semántico (unos 23 MB) se
 descarga la primera vez desde Ajustes → Modelo semántico; sin él la app funciona
 en modo básico, con búsqueda por palabras.
+
+## Verificación del APK
+
+Comprobado sobre la compilación `f47eb8b` (artefacto `socracia-test-1.0.0-release-f47eb8b.apk`,
+61,5 MB):
+
+| Comprobación | Resultado |
+| --- | --- |
+| Identificador | `es.socracia.test` |
+| Nombre visible | Socracia Test |
+| Versión | 1.0.0 (versionCode 10) |
+| SDK | mínimo 24 (Android 7.0), objetivo 36 |
+| Arquitectura | solo `arm64-v8a` |
+| Firma | v2, certificado `CN=Socracia Test, O=Socracia, C=ES`, válido hasta 2054 |
+| Runtime del modelo | `libonnxruntime.so` y `libonnxruntimejsi.so` presentes |
+| JavaScript | `assets/index.android.bundle` incluido (1,9 MB): arranca sin Metro |
+| Depurable | no |
+
+### Permisos declarados
+
+`INTERNET`, `VIBRATE`, `SYSTEM_ALERT_WINDOW` y un permiso propio de receptor interno.
+
+`SYSTEM_ALERT_WINDOW` viene de la plantilla de Expo y no lo usa la app. **No bloquea
+el banco de pruebas**, pero antes de publicar en Google Play hay que quitarlo del
+manifiesto: es un permiso sensible que obliga a justificar su uso en la ficha.
 
 ## Recorrido de prueba (20 minutos)
 
