@@ -244,3 +244,17 @@ Medición con el artefacto real (`scripts/verify-embedding-model.mjs`):
 Sin modelo, la app sigue funcionando con BM25 (D-084). Con modelo, la búsqueda
 mezcla coseno y BM25 al 50 %. Ver D-085 para la decisión de descargarlo en lugar
 de empaquetarlo.
+
+## Actualización 2026-12-10 — la semántica se puede probar por el backend
+
+El modelo on-device no carga en Android porque `onnxruntime-react-native` usa
+API del puente y React Native 0.88 es *bridgeless* (D-089). Para no dejar la
+recuperación semántica sin medir en el teléfono, el mismo `EmbeddingProvider`
+tiene una tercera implementación: `RemoteEmbeddingProvider`, que pide los
+vectores a `POST /embed` del backend (`text-embedding-004`, 768 dimensiones).
+
+No sustituye a la opción C, la completa. Se enciende solo desde el banco de
+pruebas, con sesión iniciada y permiso de procesamiento en nube; en producción y
+en la demo la recuperación sigue siendo local (modelo en iOS, BM25 en Android).
+Al iniciar o cerrar sesión los servicios se rehacen, de modo que el índice nunca
+mezcla vectores de 384, 768 o 256 dimensiones.

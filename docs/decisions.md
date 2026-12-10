@@ -2062,5 +2062,9 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   soporte de arquitectura nueva (p. ej. ExecuTorch o un GGUF de embeddings) y
   convertir el modelo.
 - **Consecuencias:** mientras no se elija (a) o (c), la función semántica solo se
-  puede probar por la vía (b) o en iOS. La tarjeta del modelo en la app ya
+  puede probar por la vía (b) o en iOS. **Implementada (b)** el 2026-12-10:
+  `POST /embed` en la API y `RemoteEmbeddingProvider` en la app, apagado por
+  defecto y con interruptor propio en el banco de pruebas. Enciende la semántica
+  solo con sesión y permiso de nube, y los servicios se rehacen al iniciar o
+  cerrar sesión para no mezclar dimensiones en el índice. La tarjeta del modelo en la app ya
   explica el estado en lugar de ofrecer una descarga inútil.
