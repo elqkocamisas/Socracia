@@ -23,9 +23,13 @@ pedirá desinstalar antes de instalar.
 
 ## Instalación
 
-1. Descarga el artefacto `socracia-test-apk` de la última ejecución del flujo
+1. Descarga el APK de la última
+   [prepublicación del banco de pruebas](https://github.com/elqkocamisas/Socracia/releases)
+   (enlace directo a la compilación 10:
+   [socracia-test-1.0.0-b10.apk](https://github.com/elqkocamisas/Socracia/releases/download/test-bench-1.0.0-b10/socracia-test-1.0.0-b10.apk)).
+   También queda como artefacto `socracia-test-*` en el flujo
    [APK Android](https://github.com/elqkocamisas/Socracia/actions/workflows/android-apk.yml)
-   con `canal = test`.
+   durante 30 días.
 2. Pasa el `.apk` al teléfono (cable, Drive, Telegram…).
 3. En el teléfono, abre el archivo y acepta «instalar desde esta fuente» cuando
    Android lo pida.
