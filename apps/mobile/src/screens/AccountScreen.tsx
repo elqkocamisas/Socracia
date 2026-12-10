@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { ErrorNotice } from '../components/States';
+import { TestDiagnosticsCard } from '../components/TestDiagnosticsCard';
 import { TestEnvironmentCard } from '../components/TestEnvironmentCard';
 import { IS_TEST_BUILD } from '../services/appVariant';
 import {
@@ -497,6 +498,7 @@ export function AccountScreen({
       ) : null}
 
       {IS_TEST_BUILD ? <TestEnvironmentCard onReload={onReload ?? (() => undefined)} /> : null}
+      {IS_TEST_BUILD ? <TestDiagnosticsCard services={services} now={now} /> : null}
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Diagnóstico del motor</Text>
