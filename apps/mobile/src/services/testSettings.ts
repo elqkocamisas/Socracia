@@ -12,9 +12,19 @@ export interface TestSettings {
   readonly apiBaseUrl: string | null;
   /** `true` fuerza el modo local: nada sale del dispositivo. */
   readonly offline: boolean;
+  /**
+   * `true` calcula los embeddings en el backend cuando hay sesión y permiso de
+   * nube (D-089). Apagado por defecto: es una prueba, no el comportamiento de
+   * producción.
+   */
+  readonly remoteEmbeddings: boolean;
 }
 
-export const DEFAULT_TEST_SETTINGS: TestSettings = { apiBaseUrl: null, offline: false };
+export const DEFAULT_TEST_SETTINGS: TestSettings = {
+  apiBaseUrl: null,
+  offline: false,
+  remoteEmbeddings: false,
+};
 
 /** Resultado de validar lo que el usuario escribió en el campo de URL. */
 export type ApiBaseUrlParse =
@@ -53,6 +63,7 @@ export function parseTestSettings(raw: string | null): TestSettings {
     return {
       apiBaseUrl: url?.ok ? url.value : null,
       offline: record.offline === true,
+      remoteEmbeddings: record.remoteEmbeddings === true,
     };
   } catch {
     return DEFAULT_TEST_SETTINGS;

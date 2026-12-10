@@ -94,6 +94,13 @@ export function TestEnvironmentCard({
     [persist, settings],
   );
 
+  const onToggleRemoteEmbeddings = useCallback(
+    (remoteEmbeddings: boolean) => {
+      void persist({ ...settings, remoteEmbeddings });
+    },
+    [persist, settings],
+  );
+
   const onWipe = useCallback(() => {
     setBusy(true);
     void deleteDatabaseAsync(LOCAL_DATABASE)
@@ -148,6 +155,21 @@ export function TestEnvironmentCard({
           onValueChange={onToggleOffline}
           disabled={busy}
           testID="test-offline"
+        />
+      </View>
+
+      <View style={styles.switchRow}>
+        <View style={styles.switchText}>
+          <Text style={styles.label}>Embeddings en el servidor</Text>
+          <Text style={styles.hint}>
+            Exige sesión y permiso de nube. Sin ellos se usa la recuperación por palabras.
+          </Text>
+        </View>
+        <Switch
+          value={settings.remoteEmbeddings}
+          onValueChange={onToggleRemoteEmbeddings}
+          disabled={busy || settings.offline}
+          testID="test-remote-embeddings"
         />
       </View>
 

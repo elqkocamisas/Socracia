@@ -154,6 +154,10 @@ export function AccountScreen({
       }
       setState({ kind: 'sesion', session: result.value });
       setPassword('');
+      // Con sesión, la recuperación puede pasar a semántica en el servidor
+      // (D-089); sin sesión, vuelve a la léxica. Los servicios se rehacen para
+      // que el índice no mezcle vectores de distinta dimensión.
+      onReload?.();
       const outcome = await services.account.sync(now());
       setNotice(
         outcome.ok
@@ -186,6 +190,7 @@ export function AccountScreen({
     setNotice(null);
     await services.account.logout();
     setState({ kind: 'sin-sesion' });
+    onReload?.();
     setNotice({ tone: 'ok', message: 'Sesión cerrada. Tu progreso sigue en este dispositivo.' });
   }, [services]);
 

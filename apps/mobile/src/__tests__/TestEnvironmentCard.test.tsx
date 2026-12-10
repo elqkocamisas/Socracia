@@ -30,7 +30,7 @@ describe('TestEnvironmentCard', () => {
     fireEvent.press(screen.getByText('Guardar backend'));
 
     await waitFor(async () => {
-      expect(await store.load()).toEqual({ apiBaseUrl: 'http://10.0.2.2:8787', offline: false });
+      expect(await store.load()).toEqual({ apiBaseUrl: 'http://10.0.2.2:8787', offline: false, remoteEmbeddings: false });
     });
     expect(onReload).toHaveBeenCalled();
   });
@@ -42,13 +42,13 @@ describe('TestEnvironmentCard', () => {
     fireEvent.press(screen.getByText('Guardar backend'));
 
     expect(await screen.findByText(/http:\/\/ o https:\/\//)).toBeTruthy();
-    expect(await store.load()).toEqual({ apiBaseUrl: null, offline: false });
+    expect(await store.load()).toEqual({ apiBaseUrl: null, offline: false, remoteEmbeddings: false });
     expect(onReload).not.toHaveBeenCalled();
   });
 
   it('vaciar el campo devuelve la URL de la compilación', async () => {
     const { store, onReload } = await setup();
-    await store.save({ apiBaseUrl: 'http://localhost:8787', offline: false });
+    await store.save({ apiBaseUrl: 'http://localhost:8787', offline: false, remoteEmbeddings: false });
 
     await fill('');
     fireEvent.press(screen.getByText('Guardar backend'));

@@ -79,6 +79,7 @@ async function startServices(): Promise<{ services: AppServices; degraded: boole
       nativeModule,
       ...(testSettings.apiBaseUrl ? { apiBaseUrl: testSettings.apiBaseUrl } : {}),
       ...(testSettings.offline ? { cloudAvailable: false } : {}),
+      ...(testSettings.remoteEmbeddings ? { remoteEmbeddings: true } : {}),
       ...(semantic
         ? {
             embedding: {

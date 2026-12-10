@@ -52,13 +52,20 @@ describe('lectura de los ajustes guardados', () => {
     expect(parseTestSettings(JSON.stringify({ apiBaseUrl: 'sin esquema', offline: true }))).toEqual({
       apiBaseUrl: null,
       offline: true,
+      remoteEmbeddings: false,
     });
   });
 
   it('conserva la URL y el modo local', () => {
     expect(
       parseTestSettings(JSON.stringify({ apiBaseUrl: 'http://10.0.2.2:8787', offline: true })),
-    ).toEqual({ apiBaseUrl: 'http://10.0.2.2:8787', offline: true });
+    ).toEqual({ apiBaseUrl: 'http://10.0.2.2:8787', offline: true, remoteEmbeddings: false });
+  });
+
+  it('lee el interruptor de embeddings en el servidor', () => {
+    expect(parseTestSettings(JSON.stringify({ remoteEmbeddings: true })).remoteEmbeddings).toBe(
+      true,
+    );
   });
 
   it('no considera offline un valor que no sea true', () => {
@@ -70,8 +77,12 @@ describe('almacén en memoria', () => {
   it('guarda y devuelve lo guardado', async () => {
     const store = new InMemoryTestSettingsStore();
     expect(await store.load()).toEqual(DEFAULT_TEST_SETTINGS);
-    await store.save({ apiBaseUrl: 'http://localhost:8787', offline: true });
-    expect(await store.load()).toEqual({ apiBaseUrl: 'http://localhost:8787', offline: true });
+    await store.save({ apiBaseUrl: 'http://localhost:8787', offline: true, remoteEmbeddings: true });
+    expect(await store.load()).toEqual({
+      apiBaseUrl: 'http://localhost:8787',
+      offline: true,
+      remoteEmbeddings: true,
+    });
   });
 });
 
