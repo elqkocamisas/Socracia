@@ -13,6 +13,7 @@ import { ErrorNotice } from '../components/States';
 import { TestDiagnosticsCard } from '../components/TestDiagnosticsCard';
 import { TestEnvironmentCard } from '../components/TestEnvironmentCard';
 import { IS_TEST_BUILD } from '../services/appVariant';
+import { onnxRuntimeDisponible } from '../services/onnxSession';
 import {
   describeCurrentPolicy,
   isCloudToggleVisible,
@@ -467,13 +468,19 @@ export function AccountScreen({
             nada a ningún servidor.
           </Text>
           <Text style={styles.providerLine}>{describeModelState(modelState)}</Text>
-          {modelState?.kind === 'descargando' ? (
+          {!onnxRuntimeDisponible() ? (
+            <Text style={styles.providerWarn}>
+              Este dispositivo no expone el motor ONNX, así que el modelo no se puede ejecutar
+              aquí. La búsqueda por significado queda desactivada; el resto de la app funciona
+              igual con la recuperación por palabras.
+            </Text>
+          ) : modelState?.kind === 'descargando' ? (
             <Text style={styles.providerLine}>
               {formatModelBytes(modelState.receivedBytes)} de{' '}
               {formatModelBytes(SEMANTIC_MODEL_BYTES)}
             </Text>
           ) : null}
-          {modelState?.kind === 'listo' ? (
+          {!onnxRuntimeDisponible() ? null : modelState?.kind === 'listo' ? (
             <Pressable
               accessibilityRole="button"
               disabled={modelBusy}

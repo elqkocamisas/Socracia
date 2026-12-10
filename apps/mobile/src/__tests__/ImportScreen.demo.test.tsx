@@ -6,6 +6,7 @@ import { makeServices } from './helpers/appTestHarness';
 // El botón del temario de ejemplo solo existe en el canal de pruebas.
 jest.mock('../services/appVariant', () => ({
   IS_TEST_BUILD: true,
+  IS_DEMO_BUILD: false,
   BUILD_INFO: { variant: 'test', build: '7', version: '1.0.0' },
   parseBuildInfo: () => ({ variant: 'test', build: '7', version: '1.0.0' }),
 }));

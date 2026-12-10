@@ -1,50 +1,74 @@
 /**
- * Configuración de la app con dos canales: producción y banco de pruebas.
+ * Configuración de la app con tres canales: producción, demostración y pruebas.
  *
- * `APP_VARIANT=test` produce un paquete distinto (`es.socracia.test` en Android)
- * que convive instalado con el de producción, con icono propio y firma propia.
- * Ese APK sirve para probar la app a mano y no es válido para las tiendas: la
- * clave de firma es pública y el identificador no está registrado en ninguna
- * consola.
+ * - `APP_VARIANT=test` → `es.socracia.test`, «Socracia Test», esquina ámbar.
+ * - `APP_VARIANT=demo` → `es.socracia.demo`, «Socracia Demo», esquina verde.
+ * - sin variable → producción.
+ *
+ * Los dos canales extra conviven instalados con el de producción porque el
+ * identificador es distinto, y sus compilaciones se instalan encima de sí
+ * mismas porque la firma es estable (`plugins/withTestSigning.js`). Ninguno de
+ * los dos es válido para las tiendas: la clave de firma es pública y sus
+ * identificadores no están registrados en ninguna consola.
  */
 const base = require('./app.json').expo;
 
-const VARIANT = process.env.APP_VARIANT === 'test' ? 'test' : 'prod';
-const IS_TEST = VARIANT === 'test';
+/** Canales no publicables y su identidad visible. */
+const CHANNELS = {
+  test: {
+    package: 'es.socracia.test',
+    name: 'Socracia Test',
+    scheme: 'socracia-test',
+    icon: './assets/icon-test.png',
+    adaptive: './assets/adaptive-icon-test.png',
+  },
+  demo: {
+    package: 'es.socracia.demo',
+    name: 'Socracia Demo',
+    scheme: 'socracia-demo',
+    icon: './assets/icon-demo.png',
+    adaptive: './assets/adaptive-icon-demo.png',
+  },
+};
 
-/** Identificador del canal de pruebas: cuelga del de producción. */
-const TEST_PACKAGE = 'es.socracia.test';
+const VARIANT =
+  process.env.APP_VARIANT === 'test'
+    ? 'test'
+    : process.env.APP_VARIANT === 'demo'
+      ? 'demo'
+      : 'prod';
+const channel = CHANNELS[VARIANT];
 
-const testBuild = process.env.TEST_BUILD ?? 'dev';
-const testVersionCode = Number(process.env.TEST_VERSION_CODE ?? 1000);
+const buildNumber = process.env.TEST_BUILD ?? 'dev';
+const versionCode = Number(process.env.TEST_VERSION_CODE ?? 1000);
 
 module.exports = {
   ...base,
-  name: IS_TEST ? 'Socracia Test' : base.name,
-  scheme: IS_TEST ? 'socracia-test' : base.scheme,
-  icon: IS_TEST ? './assets/icon-test.png' : base.icon,
+  name: channel ? channel.name : base.name,
+  scheme: channel ? channel.scheme : base.scheme,
+  icon: channel ? channel.icon : base.icon,
   android: {
     ...base.android,
-    package: IS_TEST ? TEST_PACKAGE : base.android.package,
-    versionCode: IS_TEST ? testVersionCode : base.android.versionCode,
-    ...(IS_TEST
+    package: channel ? channel.package : base.android.package,
+    versionCode: channel ? versionCode : base.android.versionCode,
+    ...(channel
       ? {
-          icon: './assets/icon-test.png',
+          icon: channel.icon,
           adaptiveIcon: {
             ...base.android.adaptiveIcon,
-            foregroundImage: './assets/adaptive-icon-test.png',
+            foregroundImage: channel.adaptive,
           },
         }
       : {}),
   },
   ios: {
     ...base.ios,
-    ...(IS_TEST ? { bundleIdentifier: 'es.socracia.test' } : {}),
+    ...(channel ? { bundleIdentifier: channel.package } : {}),
   },
-  plugins: IS_TEST ? [...base.plugins, './plugins/withTestSigning'] : base.plugins,
+  plugins: channel ? [...base.plugins, './plugins/withTestSigning'] : base.plugins,
   extra: {
     ...base.extra,
     variant: VARIANT,
-    testBuild,
+    testBuild: buildNumber,
   },
 };

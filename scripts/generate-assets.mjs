@@ -155,10 +155,14 @@ function inkAt(y, size) {
  * `padding` deja margen para el recorte adaptativo de Android, que puede
  * recortar hasta un tercio del borde.
  */
-/** Franja diagonal del icono de pruebas: ámbar, para no confundirlo con el real. */
+/** Franja diagonal del icono: distingue el canal del icono real de un vistazo. */
 const TEST_BADGE = [0xf2, 0xa6, 0x3b];
+const DEMO_BADGE = [0x3b, 0xd6, 0x7a];
 
-export function iconPng(size, { padding = 0.14, transparent = false, badge = false } = {}) {
+export function iconPng(
+  size,
+  { padding = 0.14, transparent = false, badge = null } = {},
+) {
   const png = new PNG({ width: size, height: size });
   const inner = size * (1 - padding * 2);
   const aa = 2.2 / inner;
@@ -182,7 +186,7 @@ export function iconPng(size, { padding = 0.14, transparent = false, badge = fal
       // Esquina inferior derecha en ámbar: el icono de pruebas se distingue de
       // un vistazo en la pantalla de inicio, junto al de producción.
       if (badge && x + y > size * 1.52) {
-        color = mix(color, TEST_BADGE, Math.min(1, (x + y - size * 1.52) / (size * 0.1)));
+        color = mix(color, badge, Math.min(1, (x + y - size * 1.52) / (size * 0.1)));
       }
 
       png.data[idx] = color[0];
@@ -236,8 +240,11 @@ function main() {
   // Google Play exige 512×512 para la ficha.
   write('play-icon-512.png', iconPng(512));
   // Canal de pruebas (APP_VARIANT=test): mismo motivo con esquina ámbar.
-  write('icon-test.png', iconPng(1024, { badge: true }));
-  write('adaptive-icon-test.png', iconPng(1024, { padding: 0.22, transparent: true, badge: true }));
+  write('icon-test.png', iconPng(1024, { badge: TEST_BADGE }));
+  write('adaptive-icon-test.png', iconPng(1024, { padding: 0.22, transparent: true, badge: TEST_BADGE }));
+  // Canal de demostración (APP_VARIANT=demo): esquina verde.
+  write('icon-demo.png', iconPng(1024, { badge: DEMO_BADGE }));
+  write('adaptive-icon-demo.png', iconPng(1024, { padding: 0.22, transparent: true, badge: DEMO_BADGE }));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

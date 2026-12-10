@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { deleteDatabaseAsync } from 'expo-sqlite';
 
-import { BUILD_INFO } from '../services/appVariant';
+import { BUILD_INFO, IS_DEMO_BUILD } from '../services/appVariant';
 import {
   createTestSettingsStore,
   DEFAULT_TEST_SETTINGS,
@@ -107,9 +107,14 @@ export function TestEnvironmentCard({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Banco de pruebas</Text>
+      <Text style={styles.cardTitle}>
+        {IS_DEMO_BUILD ? 'Versión de demostración' : 'Banco de pruebas'}
+      </Text>
       <Text style={styles.cardBody}>
-        Compilación {BUILD_INFO.version} · {BUILD_INFO.build}. Este APK no es publicable.
+        Compilación {BUILD_INFO.version} · {BUILD_INFO.build}.{' '}
+        {IS_DEMO_BUILD
+          ? 'Demostración: no es la app publicada en las tiendas.'
+          : 'Este APK no es publicable.'}
       </Text>
 
       <Text style={styles.label}>Backend</Text>

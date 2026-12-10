@@ -7,10 +7,11 @@ name: APK Android
 # consume esa cuota ni depende de credenciales de Expo: genera el proyecto
 # nativo con `expo prebuild` y compila con Gradle.
 #
-# Qué produce: un APK de release firmado con la clave de depuración (la que
-# genera la plantilla de Expo). Es instalable y sirve para el smoke test en
-# dispositivo, pero **no** vale para Google Play: la tienda exige una firma de
-# subida propia. Para tiendas sigue siendo EAS o una compilación local firmada.
+# Qué produce: un APK de release. Los canales `test` y `demo` se firman con la
+# clave versionada de `keystore/` (estable, para que las actualizaciones se
+# instalen encima); `prod` usa la clave de depuración de la plantilla. Ninguno
+# vale para Google Play tal cual: la tienda exige una firma de subida propia y,
+# para instalaciones nuevas, un AAB (ver `android-aab.yml`).
 
 on:
   workflow_dispatch:
@@ -21,10 +22,10 @@ on:
         default: release
         options: [release, debug]
       canal:
-        description: Canal de distribución (test = banco de pruebas, no publicable)
+        description: Canal de distribución (test = banco de pruebas, demo = demostración)
         type: choice
         default: prod
-        options: [prod, test]
+        options: [prod, test, demo]
   push:
     tags:
       - 'v*'
@@ -49,7 +50,7 @@ jobs:
       # `test` produce el APK del banco de pruebas: identificador propio
       # (es.socracia.test), icono con esquina ámbar y firma estable para que las
       # actualizaciones se instalen encima sin desinstalar.
-      APP_VARIANT: ${{ inputs.canal == 'test' && 'test' || 'prod' }}
+      APP_VARIANT: ${{ inputs.canal == 'test' && 'test' || inputs.canal == 'demo' && 'demo' || 'prod' }}
       TEST_BUILD: ${{ github.run_number }}
       TEST_VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -72,9 +73,13 @@ jobs:
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install
 
+      # La demostración tiene que instalarse en cualquier teléfono, no solo en
+      # los arm64 recientes: se compilan las tres arquitecturas que Play exige.
       - name: Compilar con Gradle
         working-directory: apps/mobile/android
-        run: ./gradlew assemble${{ inputs.variante == 'debug' && 'Debug' || 'Release' }} --no-daemon --stacktrace
+        run: |
+          ./gradlew assemble${{ inputs.variante == 'debug' && 'Debug' || 'Release' }} --no-daemon --stacktrace \
+            -PreactNativeArchitectures=${{ inputs.canal == 'demo' && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
 
       - name: Localizar el APK
         id: apk

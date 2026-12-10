@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
-import { BUILD_INFO } from '../services/appVariant';
+import { BUILD_INFO, IS_DEMO_BUILD } from '../services/appVariant';
 import {
   buildDiagnosticsReport,
   formatDiagnosticsReport,
@@ -71,7 +71,9 @@ export function TestDiagnosticsCard({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Diagnóstico del banco de pruebas</Text>
+      <Text style={styles.cardTitle}>
+        {IS_DEMO_BUILD ? 'Diagnóstico de la demostración' : 'Diagnóstico del banco de pruebas'}
+      </Text>
       <Text style={styles.cardBody}>
         Mide una búsqueda real en este teléfono y compone un informe con el motor, el material
         indexado y el tiempo de respuesta.
