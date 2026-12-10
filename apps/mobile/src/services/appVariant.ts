@@ -1,0 +1,39 @@
+import Constants from 'expo-constants';
+
+/** Canal de distribución de la compilación. */
+export type AppVariant = 'prod' | 'test';
+
+/** Datos de compilación que la interfaz muestra en el canal de pruebas. */
+export interface BuildInfo {
+  readonly variant: AppVariant;
+  readonly build: string;
+  readonly version: string;
+}
+
+/**
+ * Lee el canal desde `extra` de la configuración de Expo.
+ *
+ * Un `extra` vacío, ausente o con un valor desconocido se trata como producción:
+ * ante la duda, la app no debe anunciarse como banco de pruebas ni mostrar
+ * herramientas que solo existen para probar.
+ */
+export function parseBuildInfo(
+  extra: Record<string, unknown> | null | undefined,
+  version: string,
+): BuildInfo {
+  const variant: AppVariant = extra?.variant === 'test' ? 'test' : 'prod';
+  const rawBuild = extra?.testBuild;
+  return {
+    variant,
+    build: typeof rawBuild === 'string' && rawBuild.length > 0 ? rawBuild : 'dev',
+    version,
+  };
+}
+
+const extra = Constants.expoConfig?.extra as Record<string, unknown> | undefined;
+
+/** Información de esta compilación, resuelta una sola vez al cargar el módulo. */
+export const BUILD_INFO: BuildInfo = parseBuildInfo(extra, Constants.expoConfig?.version ?? '0.0.0');
+
+/** `true` si este APK es el banco de pruebas y no un build publicable. */
+export const IS_TEST_BUILD = BUILD_INFO.variant === 'test';

@@ -22,6 +22,7 @@ import { ExpoDocumentPicker, ExpoFileReader } from './src/services/expoAdapters'
 import { ExpoModelStorage, MODEL_BASE_DIRECTORY } from './src/services/expoModelStorage';
 import { SemanticModelManager } from './src/services/semanticModel';
 import { loadSemanticProvider } from './src/services/semanticEmbedding';
+import { BUILD_INFO, IS_TEST_BUILD } from './src/services/appVariant';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { setProcessingPolicy } from './src/services/privacySettings';
 import { minTouchTarget, radius, spacing, type ThemeColors } from './src/theme/tokens';
@@ -226,6 +227,16 @@ function AppShell({
   return (
     <View style={styles.root}>
       <StatusBar style={theme.scheme} />
+      {IS_TEST_BUILD ? (
+        <View
+          testID="test-build-banner"
+          style={[styles.testBanner, { paddingTop: insets.top + spacing.xs }]}
+        >
+          <Text style={styles.testBannerText}>
+            Banco de pruebas · {BUILD_INFO.version} · {BUILD_INFO.build} · no publicable
+          </Text>
+        </View>
+      ) : null}
       {degraded ? (
         <View testID="app-banner" style={[styles.banner, { paddingTop: insets.top + spacing.sm }]}>
           <Text style={styles.bannerText}>
@@ -234,7 +245,10 @@ function AppShell({
         </View>
       ) : null}
 
-      <View testID="app-body" style={[styles.body, degraded ? null : { paddingTop: insets.top }]}>
+      <View
+        testID="app-body"
+        style={[styles.body, degraded || IS_TEST_BUILD ? null : { paddingTop: insets.top }]}
+      >
         {route.name === 'biblioteca' ? (
           <ImportScreen
             services={services}
@@ -337,6 +351,16 @@ const makeStyles = (colors: ThemeColors): ReturnType<typeof StyleSheet.create> =
     bannerText: {
       color: colors.textSecondary,
       fontSize: 13,
+    },
+    testBanner: {
+      backgroundColor: colors.surfaceAlt,
+      paddingBottom: spacing.xs,
+      paddingHorizontal: spacing.md,
+    },
+    testBannerText: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: '600',
     },
     tabs: {
       flexDirection: 'row',

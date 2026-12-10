@@ -155,7 +155,10 @@ function inkAt(y, size) {
  * `padding` deja margen para el recorte adaptativo de Android, que puede
  * recortar hasta un tercio del borde.
  */
-export function iconPng(size, { padding = 0.14, transparent = false } = {}) {
+/** Franja diagonal del icono de pruebas: ámbar, para no confundirlo con el real. */
+const TEST_BADGE = [0xf2, 0xa6, 0x3b];
+
+export function iconPng(size, { padding = 0.14, transparent = false, badge = false } = {}) {
   const png = new PNG({ width: size, height: size });
   const inner = size * (1 - padding * 2);
   const aa = 2.2 / inner;
@@ -175,7 +178,12 @@ export function iconPng(size, { padding = 0.14, transparent = false } = {}) {
       }
 
       const bg = transparent ? [0, 0, 0] : backgroundAt(x, y, size);
-      const color = a > 0 ? mix(bg, inkAt(y, size), a) : bg;
+      let color = a > 0 ? mix(bg, inkAt(y, size), a) : bg;
+      // Esquina inferior derecha en ámbar: el icono de pruebas se distingue de
+      // un vistazo en la pantalla de inicio, junto al de producción.
+      if (badge && x + y > size * 1.52) {
+        color = mix(color, TEST_BADGE, Math.min(1, (x + y - size * 1.52) / (size * 0.1)));
+      }
 
       png.data[idx] = color[0];
       png.data[idx + 1] = color[1];
@@ -227,6 +235,9 @@ function main() {
   write('favicon.png', iconPng(64));
   // Google Play exige 512×512 para la ficha.
   write('play-icon-512.png', iconPng(512));
+  // Canal de pruebas (APP_VARIANT=test): mismo motivo con esquina ámbar.
+  write('icon-test.png', iconPng(1024, { badge: true }));
+  write('adaptive-icon-test.png', iconPng(1024, { padding: 0.22, transparent: true, badge: true }));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
