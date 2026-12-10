@@ -1,0 +1,121 @@
+name: Smoke Android (emulador)
+
+# Recorre el flujo mayéutico completo sobre un emulador Android real, sin
+# teléfono ni sesión de Expo. Cierra la parte automatizable de la puerta G8:
+# instalar, arrancar, importar, preguntar, evaluar y ver progreso.
+#
+# Qué produce: capturas de cada pantalla y el informe JUnit de Maestro.
+# El APK de este flujo es x86_64 (arquitectura del emulador) y del canal de
+# pruebas, porque necesita el temario de ejemplo para no depender de adjuntar
+# un archivo desde el selector del sistema.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'mvp/**'
+    paths:
+      - 'apps/mobile/src/**'
+      - 'apps/mobile/App.tsx'
+      - '.maestro/**'
+      - 'scripts/smoke-android.sh'
+      - '.github/workflows/android-smoke.yml'
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Emulador + Maestro
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_API_BASE_URL: https://socracia.onrender.com
+      EXPO_PUBLIC_CLOUD_PROCESSING: '1'
+      APP_VARIANT: test
+      TEST_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+
+      - name: Generar el proyecto Android
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      # El emulador de los runners es x86_64: el APK se compila solo para esa
+      # arquitectura para que la instalación no arrastre binarios innecesarios.
+      - name: Compilar APK para el emulador
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=x86_64
+
+      - name: Localizar el APK
+        id: apk
+        run: |
+          ruta=$(find apps/mobile/android/app/build/outputs/apk -name '*.apk' | head -1)
+          if [ -z "$ruta" ]; then
+            echo "::error::Gradle no generó ningún APK."
+            exit 1
+          fi
+          echo "ruta=$ruta" >> "$GITHUB_OUTPUT"
+          ls -lh "$ruta"
+
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Recorrido en el emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/smoke-android.sh "${{ steps.apk.outputs.ruta }}" artifacts
+
+      - name: Publicar capturas e informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-android-${{ github.sha }}
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo "### Smoke Android"
+            echo ""
+            if [ -f artifacts/smoke-junit.xml ]; then
+              python3 scripts/junit-summary.py artifacts/smoke-junit.xml
+            else
+              echo "Sin informe JUnit: el recorrido no llegó a ejecutarse."
+            fi
+            echo ""
+            echo "Capturas: **$(find artifacts -name '*.png' | wc -l)**"
+          } >> "$GITHUB_STEP_SUMMARY"

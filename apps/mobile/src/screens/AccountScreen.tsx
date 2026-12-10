@@ -10,6 +10,10 @@ import {
 } from 'react-native';
 
 import { ErrorNotice } from '../components/States';
+import { TestDiagnosticsCard } from '../components/TestDiagnosticsCard';
+import { TestEnvironmentCard } from '../components/TestEnvironmentCard';
+import { IS_TEST_BUILD } from '../services/appVariant';
+import { onnxRuntimeDisponible } from '../services/onnxSession';
 import {
   describeCurrentPolicy,
   isCloudToggleVisible,
@@ -18,6 +22,13 @@ import {
   type PrivacySettings,
 } from '../services/privacySettings';
 import { describeCloudConditions } from '../services/engineStatus';
+import {
+  formatModelBytes,
+  SEMANTIC_MODEL,
+  SEMANTIC_MODEL_BYTES,
+  type SemanticModelManager,
+  type SemanticModelState,
+} from '../services/semanticModel';
 import type { HealthReport } from '../services/healthProbe';
 import type { AppServices } from '../services/appServices';
 import type { AccountSession } from '../services/httpSyncClient';
@@ -32,6 +43,12 @@ export interface AccountScreenProps {
   readonly now?: () => number;
   /** Abre un documento legal dentro de la app (`privacidad` o `terminos`). */
   readonly onOpenLegal?: (documentId: string) => void;
+  /** Gestor del modelo semántico on-device; ausente en pruebas y en web. */
+  readonly modelManager?: SemanticModelManager;
+  /** Se llama cuando el modelo termina de descargarse para recargar servicios. */
+  readonly onModelInstalled?: () => void;
+  /** Rehace los servicios desde cero; lo usa el panel del banco de pruebas. */
+  readonly onReload?: () => void;
 }
 
 type ScreenState =
@@ -54,6 +71,9 @@ export function AccountScreen({
   services,
   now = Date.now,
   onOpenLegal,
+  modelManager,
+  onModelInstalled,
+  onReload,
 }: AccountScreenProps): React.JSX.Element {
   const { theme, preference, setPreference } = useTheme();
   const colors = theme.colors;
@@ -65,6 +85,8 @@ export function AccountScreen({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [privacy, setPrivacy] = useState<PrivacySettings>(() => readPrivacySettings(services));
   const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [modelState, setModelState] = useState<SemanticModelState | null>(null);
+  const [modelBusy, setModelBusy] = useState(false);
   const [hasConsentDocument, setHasConsentDocument] = useState(false);
   const [health, setHealth] = useState<HealthReport | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -132,6 +154,10 @@ export function AccountScreen({
       }
       setState({ kind: 'sesion', session: result.value });
       setPassword('');
+      // Con sesión, la recuperación puede pasar a semántica en el servidor
+      // (D-089); sin sesión, vuelve a la léxica. Los servicios se rehacen para
+      // que el índice no mezcle vectores de distinta dimensión.
+      onReload?.();
       const outcome = await services.account.sync(now());
       setNotice(
         outcome.ok
@@ -164,6 +190,7 @@ export function AccountScreen({
     setNotice(null);
     await services.account.logout();
     setState({ kind: 'sin-sesion' });
+    onReload?.();
     setNotice({ tone: 'ok', message: 'Sesión cerrada. Tu progreso sigue en este dispositivo.' });
   }, [services]);
 
@@ -185,6 +212,48 @@ export function AccountScreen({
     });
   }, [services]);
 
+  useEffect(() => {
+    if (!modelManager) {
+      return;
+    }
+    let cancelled = false;
+    void modelManager.status().then((state) => {
+      if (!cancelled) {
+        setModelState(state);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modelManager]);
+
+  const onDownloadModel = useCallback(async (): Promise<void> => {
+    if (!modelManager) {
+      return;
+    }
+    setModelBusy(true);
+    const result = await modelManager.download((state) => setModelState(state));
+    setModelBusy(false);
+    setModelState(await modelManager.status());
+    if (!result.ok) {
+      setNotice({ tone: 'error', message: result.error.message });
+      return;
+    }
+    onModelInstalled?.();
+    setNotice({ tone: 'ok', message: 'Modelo descargado. La recuperación ya es semántica.' });
+  }, [modelManager, onModelInstalled]);
+
+  const onRemoveModel = useCallback(async (): Promise<void> => {
+    if (!modelManager) {
+      return;
+    }
+    setModelBusy(true);
+    await modelManager.remove();
+    setModelState(await modelManager.status());
+    setModelBusy(false);
+    setNotice({ tone: 'ok', message: 'Modelo borrado del dispositivo.' });
+  }, [modelManager]);
+
   if (state.kind === 'cargando') {
     return (
       <View style={styles.centered}>
@@ -195,6 +264,7 @@ export function AccountScreen({
   }
 
   const busy = state.kind === 'enviando';
+
   const privacyDescription = describeCurrentPolicy(privacy.policy);
   const cloudToggleVisible = isCloudToggleVisible(services) && state.kind === 'sesion';
   const conditions = describeCloudConditions({
@@ -394,6 +464,54 @@ export function AccountScreen({
         ) : null}
       </View>
 
+      {modelManager ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Modelo semántico</Text>
+          <Text style={styles.cardBody}>
+            {SEMANTIC_MODEL.label}: {formatModelBytes(SEMANTIC_MODEL_BYTES)} de descarga única.
+            Busca por significado en lugar de por palabras, siempre en el dispositivo y sin enviar
+            nada a ningún servidor.
+          </Text>
+          <Text style={styles.providerLine}>{describeModelState(modelState)}</Text>
+          {!onnxRuntimeDisponible() ? (
+            <Text style={styles.providerWarn}>
+              Este dispositivo no expone el motor ONNX, así que el modelo no se puede ejecutar
+              aquí. La búsqueda por significado queda desactivada; el resto de la app funciona
+              igual con la recuperación por palabras.
+            </Text>
+          ) : modelState?.kind === 'descargando' ? (
+            <Text style={styles.providerLine}>
+              {formatModelBytes(modelState.receivedBytes)} de{' '}
+              {formatModelBytes(SEMANTIC_MODEL_BYTES)}
+            </Text>
+          ) : null}
+          {!onnxRuntimeDisponible() ? null : modelState?.kind === 'listo' ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={modelBusy}
+              onPress={() => void onRemoveModel()}
+              style={styles.legalLink}
+            >
+              <Text style={styles.legalLinkLabel}>Borrar modelo del dispositivo</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              disabled={modelBusy}
+              onPress={() => void onDownloadModel()}
+              style={styles.legalLink}
+            >
+              <Text style={styles.legalLinkLabel}>
+                {modelBusy ? 'Descargando…' : 'Descargar modelo (Wi-Fi recomendado)'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
+
+      {IS_TEST_BUILD ? <TestEnvironmentCard onReload={onReload ?? (() => undefined)} /> : null}
+      {IS_TEST_BUILD ? <TestDiagnosticsCard services={services} now={now} /> : null}
+
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Diagnóstico del motor</Text>
         <Text style={styles.cardBody}>
@@ -449,6 +567,24 @@ export function AccountScreen({
       <Text style={styles.versionLine}>Socracia 1.0.0</Text>
     </ScrollView>
   );
+}
+
+function describeModelState(state: SemanticModelState | null): string {
+  if (state === null) {
+    return 'Comprobando el modelo…';
+  }
+  switch (state.kind) {
+    case 'listo':
+      return 'Instalado: recuperación semántica activa.';
+    case 'descargando':
+      return 'Descargando…';
+    case 'incompleto':
+      return `Descarga incompleta (faltan ${state.missing.length} archivo(s)).`;
+    case 'error':
+      return state.message;
+    default:
+      return 'No instalado: la búsqueda usa coincidencia de palabras.';
+  }
 }
 
 const makeStyles = (colors: ThemeColors): ReturnType<typeof StyleSheet.create> =>

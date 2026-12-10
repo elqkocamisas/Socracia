@@ -225,3 +225,36 @@ La recuperación no puntúa igual con cualquier proveedor:
 El texto extraído de un PDF se normaliza antes de indexarse: se reconstruyen las
 palabras partidas por el guion de fin de línea, que de otro modo llegan rotas al
 índice y no se recuperan nunca.
+
+## Actualización 2026-12-09 — el modo local pasa a tener modelo real
+
+El proveedor léxico de hashing se sustituye, cuando el modelo está descargado,
+por `OnnxEmbeddingProvider` sobre `onnxruntime-react-native`
+(`paraphrase-multilingual-MiniLM-L12-v2`, int8, 384 dimensiones). El pipeline es
+TypeScript puro salvo la sesión nativa: tokenizador SentencePiece por Viterbi,
+media de vectores ponderada por máscara y normalización L2.
+
+Medición con el artefacto real (`scripts/verify-embedding-model.mjs`):
+
+| Par                                                                  | Relacionadas | Ajenas |
+| -------------------------------------------------------------------- | ------------ | ------ |
+| «recurso de alzada» / «apelar ante el superior»                      | 0,497        | 0,098  |
+| «caducidad del procedimiento» / «se extingue por el paso del tiempo» | 0,763        | 0,262  |
+
+Sin modelo, la app sigue funcionando con BM25 (D-084). Con modelo, la búsqueda
+mezcla coseno y BM25 al 50 %. Ver D-085 para la decisión de descargarlo en lugar
+de empaquetarlo.
+
+## Actualización 2026-12-10 — la semántica se puede probar por el backend
+
+El modelo on-device no carga en Android porque `onnxruntime-react-native` usa
+API del puente y React Native 0.88 es *bridgeless* (D-089). Para no dejar la
+recuperación semántica sin medir en el teléfono, el mismo `EmbeddingProvider`
+tiene una tercera implementación: `RemoteEmbeddingProvider`, que pide los
+vectores a `POST /embed` del backend (`text-embedding-004`, 768 dimensiones).
+
+No sustituye a la opción C, la completa. Se enciende solo desde el banco de
+pruebas, con sesión iniciada y permiso de procesamiento en nube; en producción y
+en la demo la recuperación sigue siendo local (modelo en iOS, BM25 en Android).
+Al iniciar o cerrar sesión los servicios se rehacen, de modo que el índice nunca
+mezcla vectores de 384, 768 o 256 dimensiones.

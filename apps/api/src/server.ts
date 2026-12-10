@@ -13,6 +13,12 @@ import type {
 } from '@socracia/core';
 
 import { AuthService, type AuthResult } from './auth';
+import {
+  createEmbeddingService,
+  MAX_EMBEDDING_CHARS,
+  MAX_EMBEDDING_TEXTS,
+  type EmbeddingService,
+} from './embeddings';
 import { corsHeaders, type CorsOptions } from './cors';
 import { routeLlmCompletion } from './llm';
 import { createLlmProvider } from './llmProvider';
@@ -36,6 +42,11 @@ export interface ApiDependencies {
    * responde 503 y la importación de imágenes degrada al extractor local.
    */
   readonly ocr?: MayeuticOcrService | null;
+  /**
+   * Embeddings del servidor. `null` o ausente sin clave: la ruta responde 503 y
+   * la app se queda con la recuperación léxica (D-089).
+   */
+  readonly embeddings?: EmbeddingService | null;
   /** Orígenes autorizados para el cliente web. Por defecto, cualquiera. */
   readonly cors?: CorsOptions;
 }
@@ -50,6 +61,7 @@ export function defaultDependencies(): ApiDependencies {
     // clave, el modelo redacta la repregunta y la explicación (D-043).
     llm: createLlmProvider(),
     ocr: new GeminiOcrService(),
+    embeddings: createEmbeddingService(),
   };
 }
 
@@ -293,6 +305,40 @@ async function route(
     return;
   }
 
+  // Embeddings para el índice del móvil. Exige sesión porque consume cuota y
+  // porque el cliente solo la llama cuando el usuario ha autorizado la nube.
+  if (method === 'POST' && url.pathname === '/embed') {
+    if (!authenticate(deps, req, res)) {
+      return;
+    }
+    if (!deps.embeddings) {
+      sendJson(res, 503, {
+        error: 'embeddings-no-configurado',
+        message: 'Los embeddings no están configurados en el servidor.',
+      });
+      return;
+    }
+    const texts = readEmbeddingTexts(await readJson(req));
+    if (!texts) {
+      sendJson(res, 400, {
+        error: 'datos-invalidos',
+        message: `Se esperan entre 1 y ${MAX_EMBEDDING_TEXTS} textos de hasta ${MAX_EMBEDDING_CHARS} caracteres.`,
+      });
+      return;
+    }
+    const outcome = await deps.embeddings.embed(texts);
+    if (!outcome.ok) {
+      sendJson(res, 502, { error: 'embeddings-fallidos', message: outcome.error.message });
+      return;
+    }
+    sendJson(res, 200, {
+      model: deps.embeddings.model,
+      dimensions: deps.embeddings.dimensions,
+      vectors: outcome.value,
+    });
+    return;
+  }
+
   // El asistente con modelo exige sesión: es un recurso con coste y no debe
   // quedar abierto. La app funciona sin él, así que 401 aquí no rompe nada.
   if (method === 'POST' && url.pathname === '/llm/complete') {
@@ -355,6 +401,21 @@ function sendAiResult<T>(res: ServerResponse, result: Result<T, Error>): void {
     error: 'proveedor-semantico',
     message: result.error.message,
   });
+}
+
+function readEmbeddingTexts(value: unknown): string[] | null {
+  if (!isRecord(value) || !Array.isArray(value.texts)) {
+    return null;
+  }
+  const { texts } = value;
+  if (texts.length === 0 || texts.length > MAX_EMBEDDING_TEXTS) {
+    return null;
+  }
+  const valid = texts.every(
+    (text) =>
+      typeof text === 'string' && text.length > 0 && text.length <= MAX_EMBEDDING_CHARS,
+  );
+  return valid ? (texts as string[]) : null;
 }
 
 function readGenerationInput(

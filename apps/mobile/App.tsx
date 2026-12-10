@@ -4,7 +4,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { requireOptionalNativeModule } from 'expo';
-import { inMemoryStorage, type EdgeLlmNativeModule } from '@socracia/core';
+import {
+  FallbackEmbeddingProvider,
+  HashingEmbeddingProvider,
+  inMemoryStorage,
+  type EdgeLlmNativeModule,
+} from '@socracia/core';
 
 import { ImportScreen } from './src/screens/ImportScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
@@ -14,6 +19,11 @@ import { LegalScreen } from './src/screens/LegalScreen';
 import { Onboarding } from './src/screens/Onboarding';
 import { bootstrap, createServices, type AppServices } from './src/services/appServices';
 import { ExpoDocumentPicker, ExpoFileReader } from './src/services/expoAdapters';
+import { ExpoModelStorage, MODEL_BASE_DIRECTORY } from './src/services/expoModelStorage';
+import { SemanticModelManager } from './src/services/semanticModel';
+import { loadSemanticProvider } from './src/services/semanticEmbedding';
+import { BUILD_INFO, IS_TEST_BUILD } from './src/services/appVariant';
+import { createTestSettingsStore, DEFAULT_TEST_SETTINGS } from './src/services/testSettings';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { setProcessingPolicy } from './src/services/privacySettings';
 import { minTouchTarget, radius, spacing, type ThemeColors } from './src/theme/tokens';
@@ -42,16 +52,43 @@ function loadEdgeLlmModule(): EdgeLlmNativeModule | undefined {
  * Nunca se bloquea el arranque de la app por un fallo de almacenamiento: en el
  * peor caso el usuario puede trabajar sin persistencia y verá la advertencia.
  */
+export const semanticModelManager = new SemanticModelManager(
+  new ExpoModelStorage(),
+  MODEL_BASE_DIRECTORY,
+);
+
 async function startServices(): Promise<{ services: AppServices; degraded: boolean }> {
   const picker = new ExpoDocumentPicker();
   const reader = new ExpoFileReader();
   const nativeModule = loadEdgeLlmModule();
+  // El modelo semántico se monta aquí: si sus archivos están completos, la
+  // recuperación pasa a ser semántica; si no, se mantiene la léxica. Nunca
+  // bloquea el arranque ni lanza: un modelo corrupto se trata como ausente.
+  const storage = new ExpoModelStorage();
+  const semantic = await loadSemanticProvider(semanticModelManager, storage);
+  // En el banco de pruebas el backend y el modo local se eligen en la app, así
+  // que se leen antes de arrancar los servicios. En producción no se toca nada.
+  const testSettings = IS_TEST_BUILD
+    ? await createTestSettingsStore(MODEL_BASE_DIRECTORY).load()
+    : DEFAULT_TEST_SETTINGS;
   try {
     const services = await bootstrap({
       picker,
       reader,
       openDatabase: openDatabaseAsync,
       nativeModule,
+      ...(testSettings.apiBaseUrl ? { apiBaseUrl: testSettings.apiBaseUrl } : {}),
+      ...(testSettings.offline ? { cloudAvailable: false } : {}),
+      ...(testSettings.remoteEmbeddings ? { remoteEmbeddings: true } : {}),
+      ...(semantic
+        ? {
+            embedding: {
+              provider: new FallbackEmbeddingProvider(semantic, new HashingEmbeddingProvider(256)),
+              onDeviceModel: true,
+              degradedReason: null,
+            },
+          }
+        : {}),
     });
     return { services, degraded: false };
   } catch {
@@ -89,6 +126,16 @@ export default function App(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Descargar el modelo cambia el proveedor de embeddings, y el índice guardado
+  // se generó con el anterior. Se rehacen los servicios para que la biblioteca
+  // se reindexe con el modelo nuevo sin reiniciar la app.
+  const reloadServices = useCallback(() => {
+    setBoot({ kind: 'arrancando' });
+    void startServices().then((result) => {
+      setBoot({ kind: 'listo', services: result.services, degraded: result.degraded });
+    });
   }, []);
 
   // El onboarding solo se muestra la primera vez. Mientras se lee la marca se
@@ -141,7 +188,13 @@ export default function App(): React.JSX.Element {
         </ThemeProvider>
       ) : (
         <ThemeProvider store={boot.services.themeStore}>
-          <AppShell services={boot.services} degraded={boot.degraded} route={route} goTo={goTo} />
+          <AppShell
+            services={boot.services}
+            degraded={boot.degraded}
+            route={route}
+            goTo={goTo}
+            onReload={reloadServices}
+          />
         </ThemeProvider>
       )}
     </SafeAreaProvider>
@@ -165,11 +218,13 @@ function AppShell({
   degraded,
   route,
   goTo,
+  onReload,
 }: {
   readonly services: AppServices;
   readonly degraded: boolean;
   readonly route: Route;
   readonly goTo: (next: Route) => void;
+  readonly onReload: () => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const styles = makeStyles(theme.colors);
@@ -181,6 +236,16 @@ function AppShell({
   return (
     <View style={styles.root}>
       <StatusBar style={theme.scheme} />
+      {IS_TEST_BUILD ? (
+        <View
+          testID="test-build-banner"
+          style={[styles.testBanner, { paddingTop: insets.top + spacing.xs }]}
+        >
+          <Text style={styles.testBannerText}>
+            Banco de pruebas · {BUILD_INFO.version} · {BUILD_INFO.build} · no publicable
+          </Text>
+        </View>
+      ) : null}
       {degraded ? (
         <View testID="app-banner" style={[styles.banner, { paddingTop: insets.top + spacing.sm }]}>
           <Text style={styles.bannerText}>
@@ -189,7 +254,10 @@ function AppShell({
         </View>
       ) : null}
 
-      <View testID="app-body" style={[styles.body, degraded ? null : { paddingTop: insets.top }]}>
+      <View
+        testID="app-body"
+        style={[styles.body, degraded || IS_TEST_BUILD ? null : { paddingTop: insets.top }]}
+      >
         {route.name === 'biblioteca' ? (
           <ImportScreen
             services={services}
@@ -211,6 +279,9 @@ function AppShell({
           <AccountScreen
             services={services}
             onOpenLegal={(documentId) => goTo({ name: 'legal', documentId })}
+            modelManager={semanticModelManager}
+            onModelInstalled={onReload}
+            onReload={onReload}
           />
         ) : null}
         {route.name === 'legal' ? (
@@ -290,6 +361,16 @@ const makeStyles = (colors: ThemeColors): ReturnType<typeof StyleSheet.create> =
     bannerText: {
       color: colors.textSecondary,
       fontSize: 13,
+    },
+    testBanner: {
+      backgroundColor: colors.surfaceAlt,
+      paddingBottom: spacing.xs,
+      paddingHorizontal: spacing.md,
+    },
+    testBannerText: {
+      color: colors.primary,
+      fontSize: 12,
+      fontWeight: '600',
     },
     tabs: {
       flexDirection: 'row',

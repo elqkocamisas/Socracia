@@ -1,0 +1,31 @@
+--- a/node_modules/onnxruntime-react-native/android/build.gradle
++++ b/node_modules/onnxruntime-react-native/android/build.gradle
+@@ -1,17 +1,5 @@
+ import java.nio.file.Paths
+ 
+-buildscript {
+-  repositories {
+-    google()
+-    mavenCentral()
+-  }
+-
+-  dependencies {
+-    classpath 'com.android.tools.build:gradle:7.4.2'
+-    // noinspection DifferentKotlinGradleVersion
+-  }
+-}
+-
+ apply plugin: 'com.android.library'
+ 
+ def getExtOrDefault(name) {
+@@ -247,7 +235,9 @@
+     extractLibs "com.microsoft.onnxruntime:onnxruntime-android:latest.integration@aar"
+   }
+ 
+-  if (VersionNumber.parse(REACT_NATIVE_VERSION) < VersionNumber.parse("0.71")) {
++  // Gradle 9 eliminó org.gradle.util.VersionNumber; la comparación se hace
++  // sobre los componentes numéricos de la versión de React Native.
++  if (REACT_NATIVE_VERSION.split("\\.")[0].toInteger() == 0 && REACT_NATIVE_MINOR_VERSION < 71) {
+     extractLibs "com.facebook.fbjni:fbjni:+:headers"
+     extractLibs "com.facebook.fbjni:fbjni:+"
+   }

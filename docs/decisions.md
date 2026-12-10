@@ -1940,3 +1940,131 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   deja de citar fuentes irrelevantes; el umbral `DEFAULT_RELEVANCE.minScore`
   sigue siendo 0.2 y las pruebas lo fijan. `HashingEmbeddingProvider` mantiene
   los vectores por compatibilidad con la interfaz, pero ya no deciden el orden.
+
+## D-085 — Modelo semántico on-device descargado bajo demanda, no empaquetado en el APK
+
+- **Fecha:** 2026-12-09
+- **Contexto:** con la recuperación léxica (D-084) el motor encuentra plurales y
+  palabras compuestas, pero sigue sin reconocer paráfrasis: «apelar ante el
+  superior» no encuentra «recurso de alzada». Se necesita un modelo de
+  embeddings real. Los modelos multilingües útiles pesan ~118 MB cuantizados, y
+  el APK ya ocupa 76,6 MB: empaquetarlo lo llevaría a ~200 MB y lo dejaría fuera
+  del límite de 100 MB por APK de Google Play.
+- **Decisión:** el modelo
+  (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, int8, 384 dimensiones) se
+  descarga una sola vez desde HuggingFace al almacenamiento de la app y la
+  inferencia se ejecuta en el dispositivo con `onnxruntime-react-native`. Es
+  opcional: sin modelo, la app funciona con recuperación léxica; con modelo,
+  semántica. La descarga la inicia el usuario y se puede borrar.
+- **Verificación:** el pipeline (tokenizador SentencePiece + inferencia ONNX +
+  media ponderada + normalización) se ejecuta con `scripts/verify-embedding-model.mjs`
+  contra el artefacto real descargado de HuggingFace, con `onnxruntime-node`.
+  Resultados medidos: sinónimos administrativos 0,497 frente a 0,098 de ruido;
+  paráfrasis de definición 0,763 frente a 0,262. Las pruebas unitarias cubren el
+  resto con sesiones dobles, porque el módulo nativo no carga en Node.
+- **Motivos:** mantener el APK por debajo del límite de la tienda; no imponer
+  129 MB de descarga a quien solo quiere leer temarios; conservar la privacidad
+  (el corpus nunca sale del dispositivo, solo se descarga el modelo).
+- **Consecuencias:** la app hace una petición de red a HuggingFace cuando el
+  usuario pulsa descargar; no envía datos del usuario. El gestor compara tamaños
+  exactos antes de dar el modelo por válido, de modo que una descarga truncada
+  se repite en lugar de romper el arranque. El vocabulario se compacta la
+  primera vez (`tokenizer.json` de 17 MB → `vocab.tsv`) para no pagar el pico de
+  memoria de parsear 250 000 piezas en cada arranque.
+
+## D-086 — El runtime ONNX deja de enlazarse en Android; el modelo semántico queda a la espera
+
+- **Fecha:** 2026-12-10
+- **Contexto:** el recorrido en emulador (`.maestro/smoke.yaml`) destapó lo que
+  ninguna prueba cubría: el APK se cerraba en el primer segundo con
+  `TypeError: Cannot read property 'install' of null`. El binding de
+  `onnxruntime-react-native` ejecuta `NativeModules.Onnxruntime.install()` al
+  importarse y, en Android con React Native 0.88, ese módulo no está expuesto:
+  el paquete es de la arquitectura antigua (`ReactPackage.createNativeModules`).
+  Como `App.tsx` importaba el servicio, el fallo tumbaba la app antes de pintar
+  la primera pantalla. El mismo paquete añadía 36 MB de `libonnxruntime.so` por
+  arquitectura a un APK que no podía usarlos.
+- **Decisión:** el binding se carga bajo demanda (`onnxSession.ts`) y el paquete
+  se excluye del enlazado en Android (`expo.autolinking.exclude`). Si el motor
+  no está, `loadSemanticProvider` devuelve `null`, la app usa la recuperación
+  léxica (D-084) y la tarjeta del modelo lo explica en vez de ofrecer una
+  descarga de 23 MB que no serviría. En iOS el enlazado sigue igual.
+- **Motivos:** un arranque que depende de un módulo nativo opcional no es
+  aceptable; y 100 MB de bibliotecas muertas en un APK universal tampoco. El
+  APK de demostración pasó de 158 MB a 54,2 MB.
+- **Consecuencias:** el modelo semántico no se puede ejecutar en Android hasta
+  que exista un paquete compatible con la arquitectura nueva o se escriba un
+  módulo propio. El pipeline (tokenizador + inferencia + media ponderada) sigue
+  verificado fuera del teléfono con `scripts/verify-embedding-model.mjs` y con
+  pruebas de sesión doble. Reabrir esta decisión exige un smoke en emulador que
+  confirme `NativeModules.Onnxruntime` disponible antes de ofrecer la descarga.
+
+## D-087 — Canal `demo`: APK universal para enseñar la app fuera de las tiendas
+
+- **Fecha:** 2026-12-10
+- **Contexto:** hacen falta demostraciones en teléfonos ajenos sin pasar por
+  revisión de tienda ni por EAS, y el canal de pruebas (`APP_VARIANT=test`) está
+  pensado para diagnóstico, no para enseñar el producto.
+- **Decisión:** un tercer canal `demo` con paquete `es.socracia.demo`, nombre
+  «Socracia Demo», esquema `socracia-demo` e icono con esquina verde. Se
+  compila para arm64-v8a, armeabi-v7a y x86_64 para que se instale en cualquier
+  teléfono, y se firma con la misma clave versionada que el canal de pruebas
+  para que las actualizaciones se instalen encima.
+- **Motivos:** convivencia con la app publicada (identificador distinto),
+  cobertura de dispositivos (tres arquitecturas) y actualizaciones sin
+  desinstalar (firma estable).
+- **Consecuencias:** el APK pesa 54,2 MB; el AAB de Play no se ve afectado. El
+  recorrido de `.maestro/smoke.yaml` sigue apuntando a `es.socracia.test`; el
+  canal `demo` comparte código, así que el smoke del canal de pruebas vale como
+  verificación del comportamiento.
+
+## D-088 — Hay dos servicios en Render; el APK apunta al que tiene claves
+
+- **Fecha:** 2026-12-10
+- **Contexto:** la comprobación de hoy encuentra dos servicios vivos con el
+  mismo código (`9d3b0b2`):
+  `https://socracia.onrender.com` responde `provider.configured: true` y
+  `ocr.configured: true`; `https://socracia-api.onrender.com` (el que declara
+  `render.yaml`) responde `false` en ambos. Una llamada real a
+  `POST /mayeutic/generate` contra el primero devuelve preguntas del modelo, así
+  que su clave está viva; la de D-068 ya no aplica. El APK de release y de
+  demostración llevan incrustado `socracia.onrender.com` (verificado con
+  `scripts/scan-apk.py` y `scan-apk.mjs`).
+- **Decisión:** se mantiene `socracia.onrender.com` como backend de la app
+  mientras sea el único con proveedor y OCR configurados. El nombre canónico del
+  servicio sigue siendo `socracia-api` (el del Blueprint).
+- **Consecuencias:** si se quiere unificar en `socracia-api`, hay que cargar
+  allí `GEMINI_API_KEY` y las variables de OCR y cambiar una sola variable
+  (`EXPO_PUBLIC_API_BASE_URL` en `apps/mobile/eas.json` y el valor por defecto
+  del flujo de APK). No se toca el cliente hasta que el segundo servicio
+  responda `provider.configured: true`, porque degradar el motor a la heurística
+  en el canal de pruebas oculta justo lo que se quiere probar.
+
+## D-089 — ONNX no puede cargarse en Android con la arquitectura nueva
+
+- **Fecha:** 2026-12-10
+- **Contexto:** el intento de reactivar el modelo semántico en el canal de
+  pruebas se topa con la causa real del fallo, que no es de configuración:
+  `OnnxruntimeModule.install()` (paquete `onnxruntime-react-native` 1.24.3, la
+  última publicada) obtiene el runtime con
+  `getReactApplicationContext().getCatalystInstance().getJSCallInvokerHolder()`.
+  `CatalystInstance` es API del puente; React Native 0.88 es *bridgeless* y no
+  registra módulos de la arquitectura antigua, de ahí que
+  `NativeModules.Onnxruntime` sea `null`. No hay versión posterior del paquete.
+- **Decisión:** no se reactiva el enlazado. `onnxSession.ts` no pide el paquete
+  en Android (D-086) y la app usa recuperación léxica. En iOS queda igual.
+- **Alternativas y coste:** (a) portar el módulo a TurboModule (Kotlin + JSI con
+  `RuntimeExecutor`): es trabajo nativo real, varios ciclos de emulador y riesgo
+  alto; (b) calcular los embeddings en el backend con la clave ya configurada y
+  un `EmbeddingProvider` remoto detrás de la interfaz existente: pone la
+  semántica a prueba hoy, pero envía texto al servidor y hay que declararlo y
+  hacerlo opt-in; (c) cambiar de motor en el dispositivo a una librería con
+  soporte de arquitectura nueva (p. ej. ExecuTorch o un GGUF de embeddings) y
+  convertir el modelo.
+- **Consecuencias:** mientras no se elija (a) o (c), la función semántica solo se
+  puede probar por la vía (b) o en iOS. **Implementada (b)** el 2026-12-10:
+  `POST /embed` en la API y `RemoteEmbeddingProvider` en la app, apagado por
+  defecto y con interruptor propio en el banco de pruebas. Enciende la semántica
+  solo con sesión y permiso de nube, y los servicios se rehacen al iniciar o
+  cerrar sesión para no mezclar dimensiones en el índice. La tarjeta del modelo en la app ya
+  explica el estado en lugar de ofrecer una descarga inútil.

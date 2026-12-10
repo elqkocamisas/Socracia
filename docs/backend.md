@@ -44,6 +44,7 @@ implementa `HttpSyncClient`, en las pruebas un servidor en memoria.
 | POST    | `/mayeutic/generate` | `{ concept, citation, options }` (con `Authorization`) | `SemanticQuestionDraft[]`                    |
 | POST    | `/mayeutic/evaluate` | `{ question, answer }` (con `Authorization`)           | `SemanticAnswerAssessment`                   |
 | POST    | `/mayeutic/ocr`      | `{ mimeType, imageBase64 }` (con `Authorization`)      | `{ text }`                                   |
+| POST    | `/embed`             | `{ texts: string[] }` (con `Authorization`)            | `{ model, dimensions, vectors }`             |
 | OPTIONS | cualquiera           | —                                                      | `204` sin cuerpo (preflight)                 |
 
 Autenticación por `Authorization: Bearer <token>`. Códigos de error:
@@ -52,8 +53,9 @@ Autenticación por `Authorization: Bearer <token>`. Códigos de error:
 - `401 no-autorizado` — token ausente o caducado; también credenciales inválidas.
 - `409 email-en-uso` / `409 datos-invalidos` — registro rechazado.
 - `404` — ruta desconocida.
-- `503 no-configurado` / `503 ocr-no-configurado` — el servidor no tiene
-  proveedor de lenguaje o de OCR; la app degrada a la heurística local.
+- `503 no-configurado` / `503 ocr-no-configurado` / `503 embeddings-no-configurado`
+  — el servidor no tiene proveedor de lenguaje, de OCR o de embeddings; la app
+  degrada a la heurística local.
 - `502 proveedor-semantico` / `502 ocr-fallido` — el proveedor respondió con
   error; el motivo se propaga en `message`.
 
@@ -63,6 +65,20 @@ Render), `provider` (`{ configured, model }`) y `ocr` (`{ configured }`). Sirve
 para comprobar que el servicio desplegado es la API correcta y en qué revisión,
 **sin** exponer nunca la clave: `configured` es un booleano y `model` el
 identificador del modelo, no el secreto.
+
+## Embeddings (`POST /embed`)
+
+Calcula los vectores del índice del móvil cuando no hay modelo en el dispositivo
+(D-089). Acepta entre 1 y 32 textos de hasta 8 000 caracteres y devuelve un
+vector de 768 dimensiones por texto, en el mismo orden. Usa la capa compatible
+con OpenAI de Gemini (`text-embedding-004` por defecto, configurable con
+`GEMINI_EMBEDDING_MODEL`), así que la clave sigue sin salir del servidor.
+
+Es un recurso con coste: exige sesión y responde 503 sin `GEMINI_API_KEY`. El
+cliente solo la llama desde el banco de pruebas, con el interruptor «Embeddings
+en el servidor» activo, sesión iniciada y permiso de procesamiento en nube. Una
+respuesta incompleta se trata como fallo (`502 embeddings-fallidos`) en lugar de
+devolver vectores vacíos, porque un índice a medias no se puede reparar después.
 
 ## OCR (`POST /mayeutic/ocr`)
 

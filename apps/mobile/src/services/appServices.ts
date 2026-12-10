@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { ProcessingPolicy, StoragePort } from '@socracia/core';
+
+import { RemoteEmbeddingProvider } from './remoteEmbedding';
 import {
   DEFAULT_PROCESSING_POLICY,
   DEFAULT_STUDY_OPTIONS,
@@ -215,6 +217,11 @@ export interface CreateServicesOptions {
   /** `true` si este build ofrece procesamiento en la nube. */
   readonly cloudAvailable?: boolean;
   /**
+   * Calcula los embeddings en el backend. Solo lo activa el banco de pruebas:
+   * en producción la recuperación es léxica salvo modelo en el dispositivo.
+   */
+  readonly remoteEmbeddings?: boolean;
+  /**
    * Paquete de puertos del modelo. Si se aporta, el modelo pasa a ser el motor
    * principal de la sesión (evaluación, generación, seguimiento y explicación),
    * con la heurística como respaldo. Ausente en los builds sin backend.
@@ -250,16 +257,6 @@ export interface CreateServicesOptions {
  */
 export function createServices(options: CreateServicesOptions): AppServices {
   const provider = options.provider ?? new HashingEmbeddingProvider(256);
-  // Sin diagnóstico explícito, el proveedor inyectado es el que manda: solo se
-  // considera «modelo on-device» si no es el léxico por defecto.
-  const embedding: ResolvedEmbeddingProvider = options.embedding ?? {
-    provider,
-    onDeviceModel: provider.isOnDevice && provider.id !== 'hashing-local',
-    degradedReason: null,
-  };
-  const store = options.vectorStore ?? new InMemoryVectorStore();
-  const rag = new RagEngine(store, provider);
-  const ingestion = new DocumentIngestionService(defaultRegistry(fflateInflate), rag);
   const syncClient =
     options.syncClient ??
     new HttpSyncClient({ baseUrl: options.apiBaseUrl ?? DEFAULT_API_BASE_URL });
@@ -270,6 +267,33 @@ export function createServices(options: CreateServicesOptions): AppServices {
   const cloudAvailable = options.cloudAvailable ?? CLOUD_PROCESSING_AVAILABLE;
   const cloudProcessingEnabled = (): boolean =>
     cloudAvailable && syncClient.hasSession() && allowsCloudProcessing(policy.current());
+  // Sin modelo en el dispositivo, la semántica solo puede venir del backend
+  // (D-089). Se monta únicamente con permiso y sesión: sin ellos manda el
+  // proveedor léxico. No se envuelve en `FallbackEmbeddingProvider` porque
+  // mezclar dimensiones a mitad de índice rompería la búsqueda.
+  const remote =
+    options.remoteEmbeddings === true && cloudAvailable && cloudProcessingEnabled()
+      ? new RemoteEmbeddingProvider({
+          baseUrl: options.apiBaseUrl ?? DEFAULT_API_BASE_URL,
+          loadToken: async () => (await credentials.load())?.token ?? null,
+          policy,
+          ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+        })
+      : null;
+  // Sin diagnóstico explícito, el proveedor inyectado es el que manda: solo se
+  // considera «modelo on-device» si no es el léxico por defecto.
+  const embedding: ResolvedEmbeddingProvider =
+    options.embedding ??
+    (remote
+      ? { provider: remote, onDeviceModel: false, degradedReason: null }
+      : {
+          provider,
+          onDeviceModel: provider.isOnDevice && provider.id !== 'hashing-local',
+          degradedReason: null,
+        });
+  const store = options.vectorStore ?? new InMemoryVectorStore();
+  const rag = new RagEngine(store, embedding.provider);
+  const ingestion = new DocumentIngestionService(defaultRegistry(fflateInflate), rag);
   const health =
     options.healthProbe ??
     new HttpHealthProbe({ baseUrl: options.apiBaseUrl ?? DEFAULT_API_BASE_URL });
@@ -504,6 +528,47 @@ export async function importDocument(
       }
       return importWithOcr(services, picked, bytes.value, mimeType, now, ingestOptions);
     }
+    return { ok: false, error: { code: 'ingesta-fallida', message: ingested.error.message } };
+  }
+
+  return persistIngested(services, ingested.value, now);
+}
+
+/**
+ * Importa un documento que viaja dentro de la app.
+ *
+ * Lo usa el banco de pruebas para cargar el temario de ejemplo sin pasar por el
+ * selector de archivos: mismos extractores, mismo troceado y misma persistencia
+ * que una importación normal, solo que los bytes no vienen de un archivo.
+ */
+export async function importBundledText(
+  services: AppServices,
+  input: { readonly fileName: string; readonly text: string },
+  now: number,
+): Promise<Result<{ documentId: string; title: string; conceptCount: number }, ImportError>> {
+  const allowed = assertProcessingAllowed(services.policy.current(), {
+    requiresCloud: false,
+    label: 'Cargar el temario de ejemplo',
+  });
+  if (!allowed.ok) {
+    return { ok: false, error: { code: 'ingesta-fallida', message: allowed.error.message } };
+  }
+
+  const ingested = await services.ingestion.ingest(
+    {
+      fileName: input.fileName,
+      mimeType: 'text/markdown',
+      bytes: new TextEncoder().encode(input.text),
+      uri: `bundled://${input.fileName}`,
+    },
+    {
+      chunkOptions: { maxChars: 900, overlapChars: 150, minChars: 40 },
+      cloudConsent: false,
+      id: `doc-${now}`,
+      now,
+    },
+  );
+  if (!ingested.ok) {
     return { ok: false, error: { code: 'ingesta-fallida', message: ingested.error.message } };
   }
 

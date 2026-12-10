@@ -546,3 +546,50 @@ Trampas conocidas:
   (smoke en dispositivo).** G1, G2, G4, G5, G6, G7 y G9 están verdes. Estado y
   evidencia en `docs/release-1.0-verdict.md`; sprints restantes en
   `docs/release-1.0-checklist.md`; prueba manual en `docs/release-1.0-smoke.md`.
+
+## Banco de pruebas (2026-12-10)
+
+Canal paralelo al de producción para que un tester pruebe el servicio sin tiendas.
+Guía de uso: `docs/test-bench.md`.
+
+- **Rama de referencia:** `test/t6-verificacion` (T1 entorno → T6 verificación).
+  Producción sigue en `main`; el canal se activa con `APP_VARIANT=test`.
+- **Identidad del canal:** paquete `es.socracia.test`, nombre «Socracia Test»,
+  esquema `socracia-test`, icono con esquina ámbar. Convive con la app real y las
+  actualizaciones se instalan encima porque la firma no cambia.
+- **Trampa: `.gitignore` excluye `*.keystore`.** La clave
+  `apps/mobile/keystore/socracia-test.keystore` (contraseña `socracia-test`) debe
+  estar versionada con `git add -f`; hay una excepción en `.gitignore`. Sin ella
+  Gradle falla en `:app:validateSigningRelease` con «Keystore file not found».
+- **APK de pruebas publicado:** prepublicación `test-bench-1.0.0-b10`
+  (`https://github.com/elqkocamisas/Socracia/releases`). El repositorio es público,
+  así que el enlace se abre desde el propio teléfono; los artefactos de Actions
+  exigen sesión y caducan a los 30 días.
+- **Verificado sobre el binario:** `es.socracia.test`, 1.0.0 (10), minSdk 24,
+  arm64-v8a, firma v2 `CN=Socracia Test`, `assets/index.android.bundle` incluido,
+  no depurable, `libonnxruntime.so` presente.
+- **Pendiente antes de publicar en Play:** el manifiesto declara
+  `SYSTEM_ALERT_WINDOW` (viene de la plantilla de Expo y no se usa). Es un permiso
+  sensible: hay que retirarlo o justificarlo en la ficha.
+
+## Canal de demostración (2026-12-10)
+
+APK universal para enseñar la app en cualquier teléfono, sin tiendas. Guía:
+`docs/demo-apk.md`. Decisión: D-087.
+
+- **Descarga:** prepublicación `demo-1.0.0-b14`
+  (`socracia-demo-1.0.0-b14.apk`, 54,2 MB). Paquete `es.socracia.demo`, nombre
+  «Socracia Demo», versionCode 14, arm64-v8a + armeabi-v7a + x86_64.
+- **Cómo se genera:** `gh workflow run android-apk.yml -f variante=release -f canal=demo`.
+  El canal fija `APP_VARIANT=demo`; `app.config.js` cambia paquete, nombre,
+  esquema e icono, y el flujo compila las tres arquitecturas.
+- **Trampa: `react-native.config.js` no basta.** `expo prebuild` no lee esa
+  exclusión para la lista de paquetes; hay que usar `expo.autolinking.exclude`
+  en `apps/mobile/package.json`. Con la primera, el APK seguía pesando 158 MB.
+- **El binding de ONNX tumbaba la app al arrancar** (D-086): `onnxSession.ts` lo
+  carga bajo demanda y Android ya no lo enlaza. `libonnxruntime.so` no debe
+  aparecer en el APK; si aparece, el enlace volvió.
+- **El smoke del emulador destapó tres fallos que ninguna prueba unitaria veía:**
+  el arranque (ONNX), el diálogo de «no responde» del lanzador de CI y el teclado
+  tapando «Enviar respuesta». Los tres están corregidos en `.maestro/smoke.yaml`
+  y `scripts/smoke-android.sh`.
