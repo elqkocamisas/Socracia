@@ -510,6 +510,47 @@ export async function importDocument(
   return persistIngested(services, ingested.value, now);
 }
 
+/**
+ * Importa un documento que viaja dentro de la app.
+ *
+ * Lo usa el banco de pruebas para cargar el temario de ejemplo sin pasar por el
+ * selector de archivos: mismos extractores, mismo troceado y misma persistencia
+ * que una importación normal, solo que los bytes no vienen de un archivo.
+ */
+export async function importBundledText(
+  services: AppServices,
+  input: { readonly fileName: string; readonly text: string },
+  now: number,
+): Promise<Result<{ documentId: string; title: string; conceptCount: number }, ImportError>> {
+  const allowed = assertProcessingAllowed(services.policy.current(), {
+    requiresCloud: false,
+    label: 'Cargar el temario de ejemplo',
+  });
+  if (!allowed.ok) {
+    return { ok: false, error: { code: 'ingesta-fallida', message: allowed.error.message } };
+  }
+
+  const ingested = await services.ingestion.ingest(
+    {
+      fileName: input.fileName,
+      mimeType: 'text/markdown',
+      bytes: new TextEncoder().encode(input.text),
+      uri: `bundled://${input.fileName}`,
+    },
+    {
+      chunkOptions: { maxChars: 900, overlapChars: 150, minChars: 40 },
+      cloudConsent: false,
+      id: `doc-${now}`,
+      now,
+    },
+  );
+  if (!ingested.ok) {
+    return { ok: false, error: { code: 'ingesta-fallida', message: ingested.error.message } };
+  }
+
+  return persistIngested(services, ingested.value, now);
+}
+
 /** Texto ya extraído o reconocido, listo para indexar y persistir. */
 interface IngestedForPersistence {
   readonly document: KnowledgeDocument;
