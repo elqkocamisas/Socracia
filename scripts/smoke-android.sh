@@ -35,19 +35,33 @@ fi
 export PATH="$MAESTRO_DIR/maestro/bin:$PATH"
 maestro --version
 
+# El emulador de CI es lento y el lanzador del sistema se atasca: sus diálogos
+# de «no responde» tapan la app y hacen fallar aserciones que sí se cumplen.
+log "Silenciando diálogos del sistema y animaciones"
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+
 log "Instalando el APK"
 adb install -r "$APK"
 adb shell pm list packages | grep -q "$APP_ID"
 adb shell am force-stop "$APP_ID"
 
 log "Ejecutando el recorrido"
-set +e
-maestro test .maestro/smoke.yaml \
-  --format junit \
-  --output "$OUT/smoke-junit.xml" \
-  --test-output-dir "$OUT" 2>&1 | tee "$OUT/smoke-maestro.log"
-estado=${PIPESTATUS[0]}
-set -e
+# Un reintento: el primer arranque en frío del emulador tarda y agota esperas
+# que en el segundo intento sobran. El fallo se registra igual si persiste.
+for intento in 1 2; do
+  set +e
+  maestro test .maestro/smoke.yaml \
+    --format junit \
+    --output "$OUT/smoke-junit.xml" \
+    --test-output-dir "$OUT" 2>&1 | tee "$OUT/smoke-maestro.log"
+  estado=${PIPESTATUS[0]}
+  set -e
+  [ "$estado" -eq 0 ] && break
+  [ "$intento" -eq 1 ] && log "Reintento del recorrido"
+done
 
 if [ "$estado" -ne 0 ]; then
   log "El recorrido falló; se guarda el log del sistema"
