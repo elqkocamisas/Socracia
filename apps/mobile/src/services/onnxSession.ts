@@ -1,8 +1,18 @@
+import { Platform } from 'react-native';
+
 import type * as Ort from 'onnxruntime-react-native';
 
 import type { EmbeddingSession, TensorLike } from '@socracia/core';
 
 type OrtModule = typeof Ort;
+
+/**
+ * En Android el paquete no está enlazado (D-086): pedirlo no es un fallo
+ * recuperable. React Native reporta como fatal cualquier excepción lanzada
+ * mientras se carga un módulo, aunque quien llama la tenga entre `try` y
+ * `catch`, así que la única defensa es no pedirlo.
+ */
+const ENLAZADO = Platform.OS !== 'android';
 
 let cargado: OrtModule | null = null;
 
@@ -10,13 +20,13 @@ let cargado: OrtModule | null = null;
  * Carga el binding nativo la primera vez que hace falta.
  *
  * `onnxruntime-react-native` ejecuta `NativeModules.Onnxruntime.install()` al
- * importarse. Si el módulo nativo no está registrado en el dispositivo, esa
- * línea lanza y, al estar en el grafo de importaciones de `App.tsx`, tumbaba la
- * app antes de pintar la primera pantalla. Cargándolo bajo demanda, el fallo
- * queda dentro del `try` de `loadSemanticProvider` y la app sigue con la
- * recuperación léxica.
+ * importarse: si el módulo no está registrado, esa línea lanza y React Native
+ * la da por fatal. Cargarlo bajo demanda evita que el arranque dependa de él.
  */
-function moduloOrt(): OrtModule {
+function moduloOrt(): OrtModule | null {
+  if (!ENLAZADO) {
+    return null;
+  }
   if (cargado) {
     return cargado;
   }
@@ -28,7 +38,7 @@ function moduloOrt(): OrtModule {
 /** `true` si el dispositivo puede ejecutar el modelo semántico. */
 export function onnxRuntimeDisponible(): boolean {
   try {
-    return typeof moduloOrt().InferenceSession?.create === 'function';
+    return typeof moduloOrt()?.InferenceSession?.create === 'function';
   } catch {
     return false;
   }
@@ -44,6 +54,9 @@ export function onnxRuntimeDisponible(): boolean {
  */
 export async function createOnnxSession(modelPath: string): Promise<EmbeddingSession> {
   const ort = moduloOrt();
+  if (!ort) {
+    throw new Error('El motor ONNX no está enlazado en esta plataforma.');
+  }
   const session = await ort.InferenceSession.create(modelPath);
 
   return {
