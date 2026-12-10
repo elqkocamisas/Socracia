@@ -8,15 +8,15 @@ usa un identificador propio.
 
 | Dato | Valor |
 | --- | --- |
-| Enlace | <https://github.com/elqkocamisas/Socracia/releases/download/demo-1.0.0-b14/socracia-demo-1.0.0-b14.apk> |
-| Publicación | prepublicación `demo-1.0.0-b14` |
+| Enlace | <https://github.com/elqkocamisas/Socracia/releases/download/demo-1.0.0-b15/socracia-demo-1.0.0-b15.apk> |
+| Publicación | prepublicación `demo-1.0.0-b15` |
 | Paquete | `es.socracia.demo` |
 | Nombre en el cajón de apps | Socracia Demo |
-| Versión | 1.0.0 (versionCode 14) |
+| Versión | 1.0.0 (versionCode 15) |
 | Arquitecturas | arm64-v8a, armeabi-v7a, x86_64 |
-| Tamaño | 54,2 MB (56 846 807 bytes) |
+| Tamaño | 54,2 MB (56 846 839 bytes) |
 | Firma | clave de release del repositorio, esquema v2/v3 |
-| SHA-256 | `b277343fed75ecdb1cbffdf70cb177ef3e8c2e3c629dcd482e58e0d9dffe9c16` |
+| SHA-256 | `89022effc3a4ef01e71ee3668bed72a50baab0407251456e6bd025343040bc57` |
 | Mínimo | Android 7.0 (API 24) |
 
 El repositorio es público: el enlace se abre directamente en el teléfono y el
@@ -67,6 +67,10 @@ opcional y para el backend de sincronización si se inicia sesión.
   búsqueda sigue funcionando por palabras (D-084).
 - **Publicación en tiendas.** Este APK no es publicable: usa la firma del
   repositorio y un paquete propio. Para Play está el AAB de `android-aab.yml`.
+
+El canal de demostración no incluye el panel del banco de pruebas, así que el
+interruptor «Embeddings en el servidor» (D-089) solo aparece en la compilación
+`es.socracia.test`.
 
 ## Cómo se genera
 

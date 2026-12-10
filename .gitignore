@@ -49,3 +49,7 @@ yarn-error.log*
 # Artefactos de entrega / pruebas locales
 Socracia-web-test.zip
 *.zip
+
+# Binarios de release: se publican como adjuntos, no en el historial
+*.apk
+*.aab
