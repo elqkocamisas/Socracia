@@ -2017,3 +2017,50 @@ StudyError>`; el orden de preferencia es proveedor semántico → evaluador LLM
   recorrido de `.maestro/smoke.yaml` sigue apuntando a `es.socracia.test`; el
   canal `demo` comparte código, así que el smoke del canal de pruebas vale como
   verificación del comportamiento.
+
+## D-088 — Hay dos servicios en Render; el APK apunta al que tiene claves
+
+- **Fecha:** 2026-12-10
+- **Contexto:** la comprobación de hoy encuentra dos servicios vivos con el
+  mismo código (`9d3b0b2`):
+  `https://socracia.onrender.com` responde `provider.configured: true` y
+  `ocr.configured: true`; `https://socracia-api.onrender.com` (el que declara
+  `render.yaml`) responde `false` en ambos. Una llamada real a
+  `POST /mayeutic/generate` contra el primero devuelve preguntas del modelo, así
+  que su clave está viva; la de D-068 ya no aplica. El APK de release y de
+  demostración llevan incrustado `socracia.onrender.com` (verificado con
+  `scripts/scan-apk.py` y `scan-apk.mjs`).
+- **Decisión:** se mantiene `socracia.onrender.com` como backend de la app
+  mientras sea el único con proveedor y OCR configurados. El nombre canónico del
+  servicio sigue siendo `socracia-api` (el del Blueprint).
+- **Consecuencias:** si se quiere unificar en `socracia-api`, hay que cargar
+  allí `GEMINI_API_KEY` y las variables de OCR y cambiar una sola variable
+  (`EXPO_PUBLIC_API_BASE_URL` en `apps/mobile/eas.json` y el valor por defecto
+  del flujo de APK). No se toca el cliente hasta que el segundo servicio
+  responda `provider.configured: true`, porque degradar el motor a la heurística
+  en el canal de pruebas oculta justo lo que se quiere probar.
+
+## D-089 — ONNX no puede cargarse en Android con la arquitectura nueva
+
+- **Fecha:** 2026-12-10
+- **Contexto:** el intento de reactivar el modelo semántico en el canal de
+  pruebas se topa con la causa real del fallo, que no es de configuración:
+  `OnnxruntimeModule.install()` (paquete `onnxruntime-react-native` 1.24.3, la
+  última publicada) obtiene el runtime con
+  `getReactApplicationContext().getCatalystInstance().getJSCallInvokerHolder()`.
+  `CatalystInstance` es API del puente; React Native 0.88 es *bridgeless* y no
+  registra módulos de la arquitectura antigua, de ahí que
+  `NativeModules.Onnxruntime` sea `null`. No hay versión posterior del paquete.
+- **Decisión:** no se reactiva el enlazado. `onnxSession.ts` no pide el paquete
+  en Android (D-086) y la app usa recuperación léxica. En iOS queda igual.
+- **Alternativas y coste:** (a) portar el módulo a TurboModule (Kotlin + JSI con
+  `RuntimeExecutor`): es trabajo nativo real, varios ciclos de emulador y riesgo
+  alto; (b) calcular los embeddings en el backend con la clave ya configurada y
+  un `EmbeddingProvider` remoto detrás de la interfaz existente: pone la
+  semántica a prueba hoy, pero envía texto al servidor y hay que declararlo y
+  hacerlo opt-in; (c) cambiar de motor en el dispositivo a una librería con
+  soporte de arquitectura nueva (p. ej. ExecuTorch o un GGUF de embeddings) y
+  convertir el modelo.
+- **Consecuencias:** mientras no se elija (a) o (c), la función semántica solo se
+  puede probar por la vía (b) o en iOS. La tarjeta del modelo en la app ya
+  explica el estado en lugar de ofrecer una descarga inútil.
